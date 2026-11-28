@@ -72,8 +72,8 @@ function viewList() {
     <div class="stat"><span>Open quotes</span><b>${money(sum(quotes, r => +r.s.price || 0))}</b><small>${quotes.length} awaiting a decision</small></div>
     <div class="stat"><span>Margin, forecast</span><b>${signed ? pct(fm / signed) : '–'}</b><small>${signed ? 'budgeted ' + pct(bm / signed) : 'no active projects'}</small></div>
     <div class="stat"><span>Invoiced, not yet paid</span><b>${money(owed)}</b><small>across signed projects</small></div>
-    <div class="stat"><span>Need attention</span><b class="${att ? 'neg' : ''}">${att}</b><small>forecast cost above budget</small></div></div>`
-  : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat"><span>Need attention</span><b class="${att ? 'neg' : ''}">${att}</b><small>forecast above budget</small></div></div>`}
+    <div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast cost above budget</small></div></div>`
+  : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast above budget</small></div></div>`}
   <div class="panel"><div class="hd"><div class="row" style="gap:6px">${chips}</div></div><div class="scroll"><table>
     <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Budget spent vs time elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${shown.map(({ p, s, y }) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
@@ -117,7 +117,7 @@ function viewProject(id) {
     <div class="stat"><span>${s.contracted ? 'Signed price' : 'Quoted price'}</span><b>${money(price)}</b><small>${st ? 'of which pass-through ' + money(s.pass.budget) : 'suggested ' + money(s.suggested)}</small></div>
     <div class="stat"><span>Budget at client rates</span><b>${money(s.budget)}</b><small>${hrs(s.hours)} of staff time</small></div>
     <div class="stat"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
-    <div class="stat"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
+    <div class="stat ${s.health === 'watch' || s.health === 'risk' ? 'act' : ''}"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
     <div class="stat"><span>Invoiced</span><b>${st ? money(y.inv) : '–'}</b><small>${st ? money(y.paid) + ' paid' : (list.length + ' instalment' + (list.length === 1 ? '' : 's') + ' planned')}</small></div>`;
   const dv = (bud, fc, costRow) => { const d = fc - bud, bad = costRow ? d > 0.5 : d < -0.5; return `<td class="n ${bad ? 'neg' : Math.abs(d) > 0.5 ? 'pos' : ''}">${Math.abs(d) < 0.5 ? '–' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</td>`; };
   const crow = (l, bud, act, fc) => `<tr><td>${l}</td><td class="n">${money(bud)}</td><td class="n">${money(act)}</td><td class="n">${money(fc)}</td>${dv(+bud, +fc, true)}</tr>`;

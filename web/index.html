@@ -3,23 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Metaculus Project Hub</title>
+<title>Metaculus Hub</title>
 <link rel="stylesheet" href="style.css">
-<style>
-  body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-  .who{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
-  header.top .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-  .signin{max-width:420px;margin:12vh auto 0;text-align:center}
-  .signin h1{margin-bottom:8px}
-  .err{color:var(--bad)}
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&display=swap">
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <span class="brand">Project Hub</span>
+  <span class="brand">Metaculus Hub</span>
   <nav id="nav"></nav>
   <span class="who" id="who"></span>
 </div></header>
+<div class="subnav"><div class="wrap" id="subnav"></div></div>
 <main class="wrap" id="app"><p class="sub">Loading…</p></main>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script src="vendor/supabase.js"></script>

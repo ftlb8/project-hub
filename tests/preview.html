@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hub preview (made-up data)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&display=swap"><link rel="stylesheet" href="../web/style.css"></head><body>
+<header class="top"><div class="wrap"><span class="brand">Metaculus Hub</span><nav id="nav"></nav><span class="who"><span>Sample Person · Admin</span><button class="sm">Sign out</button></span></div></header>
+<div class="subnav"><div class="wrap" id="subnav"></div></div>
+<main class="wrap" id="app"></main><div id="toast" hidden></div>
+<script type="module">
+// Visual preview of the real page modules against made-up data. No database, no sign-in. Open with #time, #projects, #project-p1, #clients, #schedule, #capacity.
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], $=s=>document.querySelector(s);
+const pi=iso=>(+iso.slice(0,4))*24+(+iso.slice(5,7)-1)*2+(+iso.slice(8,10)>15?1:0), pOf=n=>{const y=Math.floor(n/24),r=n%24;return y+'-'+String(Math.floor(r/2)+1).padStart(2,'0')+'-'+(r%2?'16':'01')};
+const endP=s=>s.slice(8)==='01'?s.slice(0,8)+'15':s.slice(0,8)+String(new Date(Date.UTC(+s.slice(0,4),+s.slice(5,7),0)).getUTCDate()).padStart(2,'0');
+const phead=s=>`<th class="n per">${MON[+s.slice(5,7)-1]} ${+s.slice(8)}–${+endP(s).slice(8)}<small>${s.slice(0,4)}</small></th>`;
+const roles=[{id:'r1',name:'Engineer',active:true},{id:'r2',name:'Director',active:true}];
+const people=[['a','Sample Person','r2','admin'],['o','Olu Adeyemi','r2','owner'],['b','Bea Novak','r1','coord'],['c','Chen Wu','r1','coord']].map(([id,name,role_id,access_level])=>({id,name,role_id,access_level,weekly_hours:40,project_share:.8,start_date:'2026-01-01'}));
+const me=people[0];
+const projects=[['p0','Port Congestion Outlook','client','c2','quote'],['p1','Grid Reliability Forecasts','client','c1','active'],['p2','Vaccine Uptake Tournament','client','c2','active'],['p3','Radiant','internal',null,'active'],['p4','Climate Policy Backcast','client','c1','completed']].map(([id,name,type,client_id,stage])=>({id,name,type,client_id,stage,owner_id:'o',start_date:'2026-10-01',end_date:'2027-03-31',description:'Quarterly probability forecasts on grid outages and reserve margins for the planning team.',created_by:'a',created_at:'2026-11-02T10:00:00Z',updated_by:'o',updated_at:'2026-11-20T15:30:00Z'}));
+const sum=(st,int,h)=>({stage:st,internal:int,started:st==='active'||st==='completed',hours_assumed:false,current_version:'v',baseline_version:'v',reforecast:false,hours:480,actual_hours:170,remaining_hours:330,
+ pro:{budget:18000,actual:9600,forecast:18000},markup:{budget:4000,actual:2500,forecast:4000},pass:{budget:15000,actual:5000,forecast:15000},elapsed:.32,consumed:.38,health:h,
+ lines:[{id:'l1',person_id:'b',role_id:null,note:'Question design and aggregation',hours:320,manual:false,actual_hours:120,remaining_hours:215,client_rate:150,cost_rate:62},{id:'l2',person_id:'c',role_id:null,note:'',hours:160,manual:true,actual_hours:50,remaining_hours:115,client_rate:150,cost_rate:58}],
+ versions:[{id:'v0',kind:'quote',note:'',created_at:'2026-09-20T10:00:00Z',is_current:false,is_baseline:false,by:'Olu Adeyemi',hours:460,budget:150000,price:180000,margin:82000},{id:'v',kind:'original',note:'',created_at:'2026-09-28T11:00:00Z',is_current:true,is_baseline:true,by:'Olu Adeyemi',hours:480,budget:155690,price:185000,margin:85100}],
+ price:185000,contracted:st!=='quote',suggested:171000,budget:155690,staff_price:72000,staff_cost:29000,indirect:9400,indirect_pct:.1,own:76900,overhead:10900,oh_staff_pct:.3,oh_other_pct:.1,over:h==='watch'?.05:.01,
+ base:{price:185000,staff_cost:29000,pro:18000,markup:4000,pass:15000,indirect:9400,overhead:10900,own:76900,margin:108100},actual:{staff_cost:10300,staff_price:25500,indirect:3760,overhead:4300,own:31700,cost:46360},forecast:{staff_cost:30900,indirect:9600,overhead:11470,own:79370,margin:h==='watch'?98600:105630}});
+const ov=projects.map(p=>({project_id:p.id,...sum(p.stage,p.type==='internal',p.id==='p2'?'watch':p.stage==='active'?'ok':null)}));
+const cats=[{id:'g1',name:'General Program Activities',type:'general',description:'Program work that does not belong to one project',active:true,sort:10},{id:'g2',name:'Operations',type:'general',description:'Finance, HR, legal and running the organization',active:true,sort:20},{id:'t1',name:'Time Off',type:'time_off',description:'Paid time not worked: vacation, holidays, sick leave',active:true,sort:90}];
+const tables={time_categories:cats,time_logs:[{person_id:'a',period_start:'2026-10-16',unit:'percent',expected_hours:88,updated_at:'2026-11-02T10:00:00Z'}],
+ time_entries:[['p1',null,40,35.2],['p3',null,35,30.8],[null,'g2',25,22]].map(([project_id,category_id,value,hours],i)=>({id:'e'+i,person_id:'a',period_start:'2026-10-16',project_id,category_id,value,hours})),
+ payments:[{id:'y1',project_id:'p1',label:'On signing',service_amount:55000,pass_amount:0,due_date:'2026-10-05',status:'paid',invoiced_on:'2026-10-05',paid_on:'2026-10-30'},{id:'y2',project_id:'p1',label:'Mid-project report',service_amount:60000,pass_amount:0,due_date:'2026-11-15',status:'invoiced',invoiced_on:'2026-11-16'},{id:'y3',project_id:'p1',label:'Final delivery',service_amount:55000,pass_amount:15000,due_date:'2027-04-05',status:'planned'}],
+ pro_lines:[{label:'Pro forecasters',forecasters:6,hours_each:50,rate:60,note:'Quarterly question set'}],cost_lines:[{category:'prize',label:'Question prizes',amount:15000,treatment:'pass',note:'Paid after each quarter resolves'},{category:'compute',label:'',amount:4000,treatment:'markup',note:''}],
+ actual_costs:[{cost_date:'2026-11-10',label:'Pro forecaster payments, Oct',amount:9600,type:'pro'}],project_money:{contract_url:'https://example.com/contract'},actual_hours:[{project_id:'p1',person_id:'b',period_start:'2026-10-01',hours:42}],
+ staff_lines:[{person_id:'b',staff_line_periods:[{period_start:'2026-10-01',hours:40},{period_start:'2026-10-16',hours:40}]}],client_details:[{client_id:'c1',contact:'Dana Reyes, Planning',notes:''}]};
+const chain=d=>{const o={select:()=>o,order:()=>o,eq:()=>o,maybeSingle:()=>o,then:f=>Promise.resolve({data:d,error:null}).then(f)};return o};
+const GROUPS=[['MetaClock',[['time','My time']]],['Projects',[['projects','Projects'],['quotes','Quotes'],['clients','Clients']]],['Planning',[['schedule','Schedule'],['capacity','Capacity']]],['Admin',[['team','Team'],['settings','Settings']]]];
+const H=window.Hub={sb:{from:t=>chain(tables[t]||[]),rpc:n=>Promise.resolve({data:n==='projects_overview'?ov:[],error:null})},$,esc:s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+ money:n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US'),pct:n=>isFinite(n)?Math.round(n*100)+'%':'–',MON,dlabel:iso=>{if(!iso)return'–';const[y,m,d]=iso.split('-');return MON[+m-1]+' '+(+d)+', '+y},today:()=>'2026-11-28',toast(m){console.log('toast',m)},fail(w,e){console.log('fail',w,e)},
+ period:{pi,pOf,endP,phead},settings:{time_tracking_start:'2026-10-16',time_due_days:7},get me(){return me},pages:{quotes:{}},db:{people,roles},R:id=>roles.find(r=>r.id===id),P:id=>people.find(p=>p.id===id),avail:p=>p.weekly_hours*p.project_share*52/24,activeOn:()=>true,seesAll:()=>true,isAdmin:()=>true,
+ data:{clients:[{id:'c1',name:'Northwind Energy',type:'Commercial',created_by:'a'},{id:'c2',name:'Halden Foundation',type:'Foundation',created_by:'a'}],projects,coords:[{project_id:'p1',person_id:'b'}],
+  cap:[['p1','active','b','2026-11-16',40],['p2','active','b','2026-11-16',35],['p0','quote','b','2026-12-01',30],['p1','active','c','2026-11-16',20],['p3','active','c','2026-12-01',60]].map(([project_id,stage,person_id,period_start,hours])=>({project_id,stage,person_id,role_id:null,period_start,hours}))},
+ reloadAll:async()=>{},go:h=>{location.hash=h},
+ render(){const h=(location.hash||'#time').slice(1),kind=/^(project|client)-/.test(h)?h.split('-')[0]:h,cur={project:'projects',client:'clients'}[kind]||h,pg=H.pages[kind],curG=GROUPS.find(g=>g[1].some(t=>t[0]===cur))||GROUPS[0];
+  $('#nav').innerHTML=GROUPS.map(([g,its])=>`<a href="#${its[0][0]}" ${g===curG[0]?'aria-current="true"':''}>${g}</a>`).join('');$('#subnav').innerHTML=curG[1].map(([k,l])=>`<a href="#${k}" ${cur===k?'aria-current="page"':''}>${l}</a>`).join('');
+  $('#app').innerHTML=pg&&pg.view?pg.view(h):'<p class="sub">This page is not in the preview.</p>';pg&&pg.after&&pg.after()}};
+for(const m of ['projects','clients','planning','time']) await import('../web/'+m+'.js');
+for(const p of Object.values(H.pages)) if(p.load) await p.load();
+window.addEventListener('hashchange',H.render); H.render();
+</script></body></html>

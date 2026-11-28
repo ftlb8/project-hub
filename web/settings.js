@@ -9,7 +9,7 @@ const FIELDS = [
   ['health_risk_pct', 'Health: At risk', 'A project shows At risk when its forecast cost is this far above the original budget.']];
 async function load() {
   const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
-  H.settings = {}; for (const r of data) H.settings[r.key] = +r.value;
+  H.settings = {}; for (const r of data) H.settings[r.key] = typeof r.value === 'string' && isNaN(+r.value) ? r.value : +r.value;
 }
 const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind every calculation. Admin only.</p></div>
   <div class="panel"><div class="hd"><h2>Pricing and margin</h2></div><div class="scroll"><table><thead><tr><th>Setting</th><th class="n">Percent</th><th>What it does</th></tr></thead><tbody>
