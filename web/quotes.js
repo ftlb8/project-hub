@@ -1,0 +1,327 @@
+// Quotes: the list of open quotes and the quote editor.
+// Totals come from the database (preview_budget), so rates never reach a browser that may not see them.
+const H = window.Hub, { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK } = H;
+
+/* ---------- state ---------- */
+const q = { clients: [], projects: [], coords: [], cap: [], versions: [], vmoney: {} };
+H.data = q;
+H.period = { pi: (...a) => pi(...a), pOf: (...a) => pOf(...a), endP: (...a) => endP(...a), phead: (...a) => phead(...a) };
+let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0, saving = false;
+
+const seesMoney = () => H.me.access_level !== 'coord';
+const ownerLevel = p => ['admin', 'padmin', 'owner'].includes(p.access_level);
+const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id);
+const clientName = p => p.type === 'internal' ? 'Internal' : (q.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
+const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
+const r1 = n => Math.round(n * 10) / 10;
+const hrs = n => Math.round(n).toLocaleString('en-US') + ' h';
+const capCls = t => t > 1 ? 'l3' : t > .8 ? 'l2' : t >= .3 ? 'l1' : 'l0';
+const CATS = [['prize', 'Prize pool'], ['compute', 'Compute / LLM'], ['travel', 'Events and travel'], ['personnel', 'Other personnel'], ['other', 'Other']];
+const IND = 'Indirect is what the quote charges the client for general indirect and overhead costs. It is added to the price.';
+const OHX = () => `Overhead is what those general costs are counted as on our side: ${pct(H.settings.overhead_staff_pct ?? .3)} of staff cost and ${pct(H.settings.overhead_other_pct ?? .1)} of pro forecaster and other costs. It reduces the margin, and the same rates are applied to actual costs.`;
+const ADJ = 'The pricing adjustment moves the price up or down for this client, decided case by case: for example lower for public-benefit work, higher for a large commercial client. It changes the price only, so it goes straight into the margin.';
+const BASE = 'Client rates already include a margin over staff cost, so a quote makes a profit even with both at zero, unless overhead runs high.';
+
+/* ---------- half-month periods ---------- */
+const pi = iso => (+iso.slice(0, 4)) * 24 + (+iso.slice(5, 7) - 1) * 2 + (+iso.slice(8, 10) > 15 ? 1 : 0);
+const pOf = n => { const y = Math.floor(n / 24), r = n % 24; return y + '-' + String(Math.floor(r / 2) + 1).padStart(2, '0') + '-' + (r % 2 ? '16' : '01'); };
+const lastD = iso => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).getUTCDate();
+const endP = s => s.slice(8) === '01' ? s.slice(0, 8) + '15' : s.slice(0, 8) + String(lastD(s)).padStart(2, '0');
+const plabel = s => MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + '–' + (+endP(s).slice(8)) + ', ' + s.slice(0, 4);
+const phead = s => `<th class="n per">${MON[+s.slice(5, 7) - 1]} ${+s.slice(8)}–${+endP(s).slice(8)}<small>${s.slice(0, 4)}</small></th>`;
+const snapD = (iso, k) => { const d = +iso.slice(8); return iso.slice(0, 8) + (k === 'start' ? (d < 16 ? '01' : '16') : (d <= 15 ? '15' : String(lastD(iso)))); };
+function periods(d) { if (!d.start || !d.end || d.end < d.start) return []; const a = pi(d.start), b = Math.min(pi(d.end), a + 71), o = []; for (let n = a; n <= b; n++) o.push(pOf(n)); return o; }
+const planned = (l, per, s) => l.dist ? (+l.dist[s] || 0) : (per.length ? (+l.hours || 0) / per.length : 0);
+const outside = (l, per) => l.dist ? sum(Object.keys(l.dist).filter(k => !per.includes(k)), k => +l.dist[k] || 0) : 0;
+const lineName = l => l.person_id ? (H.P(l.person_id) || {}).name || 'Unknown' : ((H.R(l.role_id) || {}).name || 'Role') + ' (role)';
+
+/* ---------- data ---------- */
+async function load() {
+  const res = await Promise.all([
+    sb.from('clients').select('id,name,type,created_by').order('name'),
+    sb.from('projects').select('*').order('created_at', { ascending: false }),
+    sb.from('project_coordinators').select('*'),
+    sb.rpc('capacity_rows'),
+    sb.from('budget_versions').select('id,project_id,kind,created_at').eq('is_current', true),
+    sb.from('version_money').select('version_id,price'),
+  ]);
+  for (const r of res) if (r.error) { fail('Could not load quotes', r.error); return; }
+  q.clients = res[0].data; q.projects = res[1].data; q.coords = res[2].data; q.cap = res[3].data || []; q.versions = res[4].data;
+  q.vmoney = {}; for (const m of res[5].data) q.vmoney[m.version_id] = +m.price;
+}
+const blank = type => ({ mode: 'new', project_id: '', name: '', type: type || 'client', client: '', newClient: '', owner: ownerLevel(H.me) ? H.me.id : '',
+  coord: H.me.access_level === 'coord' ? [H.me.id] : [], start: '', end: '', desc: '', followOn: '', indirect: H.settings.default_indirect_pct ?? 0.10, adj: 0, target: '', contracted: 0,
+  staffing: [], pro: [], expenses: [], payments: [], reason: '', dirty: false });
+
+async function openDraft(p, mode) {
+  const vq = sb.from('budget_versions').select('id,indirect_pct').eq('project_id', p.id).eq(mode === 'correct' ? 'is_baseline' : 'is_current', true).maybeSingle();
+  const [v, m, pays] = await Promise.all([vq, seesMoney() ? sb.from('project_money').select('*').eq('project_id', p.id).maybeSingle() : { data: null }, seesMoney() ? sb.from('payments').select('*').eq('project_id', p.id).order('sort') : { data: [] }]);
+  if (v.error || !v.data) { fail('Could not open the quote', v.error || { message: 'no saved budget found' }); return false; }
+  const [sl, pl, cl] = await Promise.all([
+    sb.from('staff_lines').select('*, staff_line_periods(period_start,hours)').eq('version_id', v.data.id).order('sort'),
+    sb.from('pro_lines').select('*').eq('version_id', v.data.id).order('sort'),
+    sb.from('cost_lines').select('*').eq('version_id', v.data.id).order('sort')]);
+  for (const r of [sl, pl, cl]) if (r.error) { fail('Could not open the quote', r.error); return false; }
+  const mm = m.data || {};
+  draft = { mode, project_id: p.id, name: p.name, type: p.type, client: p.client_id || '', newClient: '', owner: p.owner_id, stage: p.stage, wonOn: p.won_on,
+    coord: q.coords.filter(c => c.project_id === p.id).map(c => c.person_id), start: p.start_date, end: p.end_date, desc: p.description, followOn: p.follow_on_of || '',
+    indirect: mm.indirect_pct != null ? +mm.indirect_pct : +v.data.indirect_pct, adj: +mm.adjustment_pct || 0, target: mm.target_price != null ? +mm.target_price : '', contracted: +mm.contracted_price || 0,
+    staffing: sl.data.map(l => ({ person_id: l.person_id, role_id: l.role_id, hours: +l.hours, note: l.note, dist: l.manual ? Object.fromEntries(l.staff_line_periods.map(x => [x.period_start, +x.hours])) : null })),
+    pro: pl.data.map(x => ({ label: x.label, n: +x.forecasters, hours: +x.hours_each, rate: +x.rate, note: x.note })),
+    expenses: cl.data.map(e => ({ cat: e.category, label: e.label, amount: +e.amount, type: e.treatment, note: e.note })),
+    payments: (pays.data || []).map(x => ({ label: x.label, service: +x.service_amount, pass: +x.pass_amount, due: x.due_date || '' })), reason: '', dirty: false };
+  return true;
+}
+const payloadOf = d => ({ mode: d.mode, project_id: d.project_id, name: d.name, type: d.type, client_id: d.client === '__new' ? '' : d.client, new_client_name: d.client === '__new' ? d.newClient : '',
+  owner_id: d.owner, coordinators: d.coord, start_date: d.start, end_date: d.end, description: d.desc, follow_on_of: d.followOn,
+  indirect_pct: String(d.indirect), adjustment_pct: String(d.adj), target_price: d.target === '' || d.target == null ? '' : String(d.target), note: d.reason,
+  staff: d.staffing.map(l => ({ person_id: l.person_id || '', role_id: l.role_id || '', hours: +l.hours || 0, note: l.note || '', manual: !!l.dist, ...(l.dist ? { periods: l.dist } : {}) })),
+  pro: d.pro.map(x => ({ label: x.label, forecasters: +x.n || 0, hours_each: +x.hours || 0, rate: +x.rate || 0, note: x.note || '' })),
+  costs: d.expenses.map(e => ({ category: e.cat, label: e.label, amount: +e.amount || 0, treatment: e.type, note: e.note || '' })),
+  payments: d.payments.map(x => ({ label: x.label, service_amount: +x.service || 0, pass_amount: +x.pass || 0, due_date: x.due || '' })) });
+
+/* ---------- list ---------- */
+function viewHome() {
+  const M = seesMoney(), list = q.projects.filter(p => p.stage === 'quote' && mine(p));
+  return `<div class="row spread"><div><h1>Quotes</h1><p class="sub">Start a new quote, or pick up one that is still open. Nothing is saved until you choose Save, and you can cancel at any time.</p></div>
+    <div class="row" style="gap:6px"><button data-act="q-new" data-t="internal">Plan an internal project</button><button class="primary" data-act="q-new">Start a new quote</button></div></div>
+  <div class="panel"><div class="hd"><h2>Open quotes</h2><span class="note">Still open, so the quote and the price can be revised</span></div><div class="scroll"><table>
+    <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
+    ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
+      return `<tr><td class="name"><b>${esc(p.name)}</b><small>${esc(clientName(p))}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
+      ${M ? `<td class="n">${p.type === 'internal' || price == null ? '–' : money(price)}</td>` : ''}<td>${v ? dlabel(v.created_at.slice(0, 10)) : '–'}</td>
+      <td class="n"><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
+}
+
+/* ---------- editor ---------- */
+const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M2 7h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
+const dateField = (id, attrs, val) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs} value="${usd(val)}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
+function staffOpts(l) {
+  const v = l.person_id ? 'p:' + l.person_id : l.role_id ? 'r:' + l.role_id : '', T = today();
+  return `<option value="" ${v ? '' : 'selected'}>Choose…</option><optgroup label="People">${H.db.people.filter(x => H.activeOn(x, T) || x.id === l.person_id).map(x => `<option value="p:${x.id}" ${v === 'p:' + x.id ? 'selected' : ''}>${esc(x.name)}${H.R(x.role_id) ? ' · ' + esc(H.R(x.role_id).name) : ''}</option>`).join('')}</optgroup>
+  <optgroup label="Role only, person decided later">${H.db.roles.filter(r => r.active || r.id === l.role_id).map(r => `<option value="r:${r.id}" ${v === 'r:' + r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</optgroup>`;
+}
+function viewBuilder() {
+  const d = draft, m = d.mode, M = seesMoney(), int = d.type === 'internal', per = periods(d), locked = m === 'reforecast' || m === 'correct', T = today();
+  d._drawn = { start: d.start, end: d.end };
+  const title = { new: int ? 'Plan an internal project' : 'Start a new quote', revise: 'Revise quote: ', reforecast: 'Reforecast: ', correct: 'Correct original budget: ' }[m] + (m === 'new' ? '' : esc(d.name));
+  const sub = { new: 'Add the people, their hours and the costs, then spread the hours by half-month at the bottom.' + (M ? ' The price and margin update as you type.' : ' The owner you name sets the price.'),
+    revise: 'The project is still a quote, so the quote and the price are open. Each save is kept as a version.',
+    reforecast: 'The signed price and the original budget stay as they are. This saves a new version beside them, at today’s cost rates.',
+    correct: 'Use this only when the original budget was wrong on the day the project was won. It replaces the baseline, at the cost rates of ' + dlabel(d.wonOn) + ', and keeps the old one in the history.' }[m];
+  const sibs = q.projects.filter(x => x.type !== 'internal' && d.client && x.client_id === d.client && x.id !== d.project_id);
+  const owners = H.db.people.filter(x => (H.activeOn(x, T) && ownerLevel(x)) || x.id === d.owner);
+  const team = H.db.people.filter(x => (H.activeOn(x, T) && x.access_level !== 'none') || d.coord.includes(x.id));
+  return `<div><h1>${title}</h1><p class="sub">${sub}</p></div>
+  <div class="cols"><div class="stack">
+    <div class="panel"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
+      <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook"></label>
+      <label class="f">Kind<select id="b-type" data-k="type" ${m === 'new' ? '' : 'disabled'}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal project (no client, no price)</option></select></label>
+      ${int ? '' : `<label class="f">Client<select id="b-client" data-k="client" ${m === 'new' ? '' : 'disabled'}><option value="" ${d.client ? '' : 'selected'}>Choose a client…</option>${q.clients.map(x => `<option value="${x.id}" ${d.client === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${m === 'new' ? `<option value="__new" ${d.client === '__new' ? 'selected' : ''}>+ Add a new client…</option>` : ''}</select></label>${d.client === '__new' ? `<label class="f">New client name<input id="b-newclient" data-k="newClient" value="${esc(d.newClient || '')}" placeholder="Client name"></label>` : ''}`}
+      <label class="f">Owner<select id="b-owner" data-k="owner" ${M || m === 'new' ? '' : 'disabled'}><option value="" ${d.owner ? '' : 'selected'}>Choose an owner…</option>${owners.map(x => `<option value="${x.id}" ${d.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="f">Start${dateField('b-start', 'data-k="start"', d.start)}</label>
+      <label class="f">End${dateField('b-end', 'data-k="end"', d.end)}</label>
+      ${int ? '' : `<label class="f">Follow-on of<select id="b-follow" data-k="followOn"><option value="">Not a follow-on</option>${sibs.map(x => `<option value="${x.id}" ${d.followOn === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}</div>
+      <label class="f">Short description<textarea id="b-desc" data-k="desc" placeholder="What this project is, in a sentence or two">${esc(d.desc)}</textarea></label>
+      <div><span class="note">Coordinators (any number)</span><div class="row" style="gap:6px;margin-top:4px">${team.map(x => `<button data-act="coord" data-v="${x.id}" aria-pressed="${d.coord.includes(x.id)}">${esc(x.name)}</button>`).join('')}</div></div></div></div>
+    <div class="panel"><div class="hd"><h2>People and hours</h2><button data-act="addstaff">Add person or role</button></div><div class="scroll"><table>
+      <thead><tr><th>Person or role</th><th>Scope of work</th><th class="n">Total hours</th><th></th></tr></thead><tbody>
+      ${d.staffing.map((l, i) => `<tr><td style="min-width:240px"><select id="b-who-${i}" data-s="${i}" data-k="who" aria-label="Person or role" style="width:100%">${staffOpts(l)}</select></td>
+        <td class="scope"><input id="b-n-${i}" data-s="${i}" data-k="note" value="${esc(l.note || '')}" placeholder="What they will do on this project" aria-label="Scope of work"></td>
+        <td class="n"><input id="b-h-${i}" type="number" min="0" step="10" data-s="${i}" data-k="hours" aria-label="Total hours" style="width:90px"></td>
+        <td><button class="ghost" data-act="delstaff" data-v="${i}" aria-label="Remove line">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">No one added yet.</td></tr>'}
+      ${d.staffing.length ? '<tr class="total"><td colspan="2">Total hours</td><td class="n" id="b-ht"></td><td></td></tr>' : ''}</tbody></table></div>
+      <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Enter the total hours for each person or role here. They spread evenly across the project dates, and you can change the spread in Hours by half-month at the bottom of the page.</p></div></div>
+    <div class="panel"><div class="hd"><h2>Pro forecasters</h2><button data-act="addpro">Add line</button></div><div class="bd">
+      ${d.pro.length ? '<div class="line pro hdr"><span>Description</span><span>Forecasters</span><span>Hours each</span><span>Rate $/h</span><span class="amt">Cost</span><span></span></div>' : ''}
+      ${d.pro.map((x, i) => `<div class="line pro"><label class="f"><span class="ml">Description</span><input id="b-fl-${i}" data-f="${i}" data-k="label" value="${esc(x.label)}"></label>
+        <label class="f"><span class="ml">Forecasters</span><input id="b-fn-${i}" type="number" min="0" step="1" data-f="${i}" data-k="n" value="${x.n}"></label><label class="f"><span class="ml">Hours each</span><input id="b-fh-${i}" type="number" min="0" step="5" data-f="${i}" data-k="hours" value="${x.hours}"></label>
+        <label class="f"><span class="ml">Rate $/h</span><input id="b-fr-${i}" type="number" min="0" step="5" data-f="${i}" data-k="rate" value="${x.rate}"></label><span class="amt" id="b-fa-${i}"></span><button class="ghost" data-act="delpro" data-v="${i}" aria-label="Remove line">✕</button></div>
+        <div class="lnote"><input id="b-fo-${i}" data-f="${i}" data-k="note" value="${esc(x.note || '')}" placeholder="Notes: what these forecasters will do" aria-label="Notes"></div>`).join('') || '<p class="note">No pro forecasters on this project.</p>'}
+      <p class="note">For a single block of hours, use 1 forecaster.</p></div></div>
+    <div class="panel"><div class="hd"><h2>Other costs</h2><button data-act="addexp">Add cost</button></div><div class="bd">
+      ${d.expenses.length ? `<div class="line exp hdr"><span>Category</span><span style="text-align:left">Description</span><span>Amount</span><span>${int ? '' : 'Treatment'}</span><span></span></div>` : ''}
+      ${d.expenses.map((e, i) => `<div class="line exp"><label class="f"><span class="ml">Category</span><select id="b-ec-${i}" data-e="${i}" data-k="cat">${CATS.map(([k, l]) => `<option value="${k}" ${e.cat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="f"><span class="ml">Description</span><input id="b-el-${i}" data-e="${i}" data-k="label" value="${esc(e.label)}" placeholder="Description"></label>
+        <label class="f"><span class="ml">Amount</span><input id="b-ea-${i}" type="number" min="0" step="500" data-e="${i}" data-k="amount" value="${e.amount}"></label>
+        ${int ? '<span class="note">At cost</span>' : `<label class="f"><span class="ml">Treatment</span><select id="b-et-${i}" data-e="${i}" data-k="type"><option value="markup" ${e.type === 'markup' ? 'selected' : ''}>Marked up</option><option value="pass" ${e.type === 'pass' ? 'selected' : ''}>Pass-through</option></select></label>`}
+        <button class="ghost" data-act="delexp" data-v="${i}" aria-label="Remove cost">✕</button></div>
+        <div class="lnote"><input id="b-eo-${i}" data-e="${i}" data-k="note" value="${esc(e.note || '')}" placeholder="Notes: what this covers and how it was estimated" aria-label="Notes"></div>`).join('') || '<p class="note">No other costs.</p>'}
+      <p class="note">Outside consultants go under Other personnel. Contractors who work like staff are on the Team page. A prize pool starts as pass-through; change the treatment if it is not.</p></div></div>
+    ${int || locked || !M ? '' : `<div class="panel"><div class="hd"><h2>Payment schedule</h2><div class="row" style="gap:6px"><button data-act="fitdraft">Fit last instalment to price</button><button data-act="addpay">Add instalment</button></div></div><div class="bd">
+      ${d.payments.length ? '<div class="line payl hdr"><span>Instalment</span><span>Service</span><span>Pass-through</span><span>Expected invoice date</span><span></span></div>' : ''}
+      ${d.payments.map((x, i) => `<div class="line payl"><label class="f"><span class="ml">Instalment</span><input id="b-yl-${i}" data-y="${i}" data-k="label" value="${esc(x.label)}" placeholder="e.g. Stage 1 delivered"></label>
+        <label class="f"><span class="ml">Service</span><input id="b-ys-${i}" type="number" min="0" step="500" data-y="${i}" data-k="service" value="${x.service}"></label><label class="f"><span class="ml">Pass-through</span><input id="b-yp-${i}" type="number" min="0" step="500" data-y="${i}" data-k="pass" value="${x.pass}"></label>
+        <label class="f"><span class="ml">Expected invoice date</span>${dateField('b-yd-' + i, `data-y="${i}" data-k="due"`, x.due)}</label><button class="ghost" data-act="delpay" data-v="${i}" aria-label="Remove instalment">✕</button></div>`).join('') || '<p class="note">No instalments yet. You can add them now or before the quote is won.</p>'}
+      <p class="note" id="b-paysum"></p><p class="note">Put pass-through on its own line when it is invoiced separately, or beside the service amount when it goes on the same invoice.</p></div></div>`}
+    <div class="panel"><div class="hd"><h2>Hours by half-month</h2><span class="note">When the hours above fall. This feeds the Capacity page</span></div>
+      ${d.staffing.some(l => l.ask) ? `<div class="bd asks">${d.staffing.map((l, i) => l.ask ? `<div class="ask"><span><b>${esc(lineName(l))}</b> has hours entered by hand. Now the dates have changed:</span>
+        <button class="sm" data-act="linedates" data-v="${i}" data-o="shift">Move with the start date</button><button class="sm" data-act="linedates" data-v="${i}" data-o="even">Spread evenly</button><button class="sm" data-act="linedates" data-v="${i}" data-o="keep">Leave as they are</button></div>` : '').join('')}</div>` : ''}
+      ${!per.length ? '<div class="bd"><p class="note">Set a start and an end date at the top. The half-months then appear here.</p></div>' : !d.staffing.length ? '<div class="bd"><p class="note">Add people in People and hours first.</p></div>' : `<div class="scroll"><table class="hrs stick"><thead><tr><th>Person or role</th><th class="n">Total hours</th>${per.map(phead).join('')}</tr></thead><tbody>
+      ${d.staffing.map((l, i) => `<tr><td><b id="b-w-${i}"></b><div class="note" style="margin-top:3px;white-space:normal"><span id="b-m-${i}"></span> <button class="ghost sm" id="b-r-${i}" data-act="evenline" data-v="${i}">Back to an even spread</button></div></td>
+        <td class="n" id="b-t-${i}"></td>
+        ${per.map(s => `<td class="hc" id="b-c-${i}-${s}"><input id="b-i-${i}-${s}" type="number" min="0" step="1" data-s="${i}" data-c="${s}" aria-label="Hours in ${plabel(s)}"><small id="b-l-${i}-${s}"></small></td>`).join('')}</tr>`).join('')}
+      <tr class="total"><td>Total hours</td><td class="n" id="b-gt"></td>${per.map(s => `<td class="n" id="b-pt-${s}"></td>`).join('')}</tr></tbody></table></div>
+      <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0 0 8px">Type in any half-month to set it by hand; the total above follows. If the dates change, each line with hand-entered hours asks what to do. The small figure under each cell is that person’s total load in the period, with signed work and this project, against the hours they have for projects.</p>
+      <div class="legend"><span><i style="background:var(--sunk)"></i>Under 30%</span><span><i style="background:var(--good-soft)"></i>30–80%</span><span><i style="background:var(--warn-soft)"></i>80–100%</span><span><i style="background:var(--bad-soft)"></i>Over 100%</span></div></div>`}</div>
+  </div>
+  <div class="panel sum"><div class="hd"><h2>${!M ? 'Totals' : int ? 'Budget' : 'Price'}</h2></div><div class="bd stack" style="gap:14px">
+    ${int || !M ? '' : `<div class="fields"><label class="f">Indirect %<input id="b-ind" type="number" step="1" data-k="indirect" value="${Math.round(d.indirect * 1000) / 10}"></label>
+      <label class="f">Pricing adjustment %<input id="b-adj" type="number" step="5" data-k="adj" value="${Math.round(d.adj * 1000) / 10}" ${locked ? 'disabled' : ''}></label></div>
+      <details class="note"><summary style="cursor:pointer">What indirect, overhead and pricing adjustment are for</summary><p style="margin:8px 0 0"><b>Indirect.</b> ${IND}</p><p style="margin:8px 0 0"><b>Overhead.</b> ${OHX()}</p><p style="margin:8px 0 0"><b>Pricing adjustment.</b> ${ADJ}</p><p style="margin:8px 0 0">${BASE}</p></details>`}
+    <dl class="kv" id="b-sum"></dl>
+    ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="number" step="500" data-k="target" value="${locked ? d.contracted : d.target}" ${locked ? 'disabled' : ''}></label>`}
+    <dl class="kv" id="b-mar"></dl>
+    ${m === 'correct' ? `<label class="f">Reason for the correction<input id="b-reason" data-k="reason" value="${esc(d.reason)}" placeholder="e.g. Travel cost was left out"></label>` : ''}
+    <div class="row"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
+  </div></div>`;
+}
+
+// Fills in the figures that change as you type, without redrawing the inputs.
+function refresh() {
+  if (!draft || !$('#b-sum')) return; const d = draft, per = periods(d), ae = document.activeElement, byId = id => document.getElementById(id);
+  const total = sum(d.staffing, l => +l.hours || 0);
+  if (byId('b-ht')) byId('b-ht').textContent = hrs(total); if (byId('b-gt')) byId('b-gt').textContent = hrs(total);
+  per.forEach(s => { const el = byId('b-pt-' + s); if (el) el.textContent = r1(sum(d.staffing, l => planned(l, per, s))) || '–'; });
+  d.staffing.forEach((l, i) => {
+    const ti = byId('b-h-' + i); if (!ti) return; if (ti !== ae) ti.value = l.hours ? r1(l.hours) : '';
+    if (!byId('b-m-' + i)) return; const out = outside(l, per);
+    byId('b-w-' + i).textContent = l.person_id || l.role_id ? lineName(l) : 'Not chosen yet'; byId('b-t-' + i).textContent = hrs(l.hours || 0);
+    byId('b-m-' + i).innerHTML = l.dist ? 'Entered by hand.' + (out && !l.ask ? ` <span class="neg">${hrs(out)} now fall outside the project dates.</span> <button class="sm" data-act="outmove" data-v="${i}">Move them into the nearest half-month</button> <button class="sm" data-act="outdrop" data-v="${i}">Remove them</button>` : '') : 'Spread evenly';
+    byId('b-r-' + i).hidden = !l.dist || !!out || !!l.ask;
+    per.forEach(s => { const inp = byId('b-i-' + i + '-' + s), v = planned(l, per, s); if (!inp) return; if (inp !== ae) inp.value = v ? r1(v) : '';
+      const cell = byId('b-c-' + i + '-' + s), lab = byId('b-l-' + i + '-' + s), pe = l.person_id && H.P(l.person_id);
+      if (pe) { const av = H.avail(pe), others = sum(q.cap.filter(c => c.person_id === pe.id && c.period_start === s && c.stage === 'active' && c.project_id !== d.project_id), c => +c.hours),
+          own = sum(d.staffing.filter(x => x.person_id === pe.id), x => planned(x, per, s)), t = av ? (others + own) / av : 0;
+        lab.textContent = pct(t); cell.className = 'hc ' + capCls(t); } else { lab.textContent = l.role_id ? 'role' : ''; cell.className = 'hc'; } });
+  });
+  d.pro.forEach((x, i) => { const el = byId('b-fa-' + i); if (el) el.textContent = money((+x.n || 0) * (+x.hours || 0) * (+x.rate || 0)); });
+  paint(); clearTimeout(timer); timer = setTimeout(preview, 300);
+}
+async function preview() {
+  if (!draft) return; const n = ++seq, { data, error } = await sb.rpc('preview_budget', { payload: payloadOf(draft) });
+  if (n !== seq || !draft) return; if (error) { $('#b-sum').innerHTML = `<dt class="neg">Could not work out the totals</dt><dd></dd>`; console.error(error); return; }
+  totals = data; paint();
+}
+function paint() {
+  const t = totals, d = draft; if (!d || !$('#b-sum')) return; const M = seesMoney(), int = d.type === 'internal';
+  if (!t) { $('#b-sum').innerHTML = '<dt class="mut">Working out the totals…</dt><dd></dd>'; return; }
+  const n = k => +t[k] || 0;
+  $('#b-sum').innerHTML = !M ? `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd>${int ? '' : `<dt>Pass-through</dt><dd>${money(n('pass'))}</dd>`}`
+    : int ? `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Staff time at cost</dt><dd>${money(n('staff_price'))}</dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd><hr><dt>Total budget</dt><dd class="big">${money(n('budget'))}</dd>`
+    : `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Staff time</dt><dd>${money(n('staff_price'))}</dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd><dt>Indirect</dt><dd>${money(n('indirect'))}</dd><dt>Pass-through</dt><dd>${money(n('pass'))}</dd><hr><dt>Total budget</dt><dd><b>${money(n('budget'))}</b></dd><dt>Adjustment</dt><dd>${money(n('suggested') - n('budget'))}</dd><dt>Suggested price</dt><dd class="big">${money(n('suggested'))}</dd>`;
+  const price = n('price'), mg = n('margin');
+  $('#b-mar').innerHTML = !M ? '<dt>Price and margin</dt><dd>Set by the owner</dd>' : int ? `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>`
+    : `<dt>At a price of</dt><dd><b>${money(price)}</b></dd><dt>Margin</dt><dd class="${mg < 0 ? 'neg' : price && mg / price >= .25 ? 'pos' : ''}">${price ? pct(mg / price) : '–'} · ${money(mg)}</dd><dt>Our staff cost</dt><dd>${money(n('staff_cost'))}</dd><dt>Overhead on our costs</dt><dd>${money(n('overhead'))}</dd><dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>`;
+  const ps = $('#b-paysum'); if (ps && M) { const tt = sum(d.payments, x => (+x.service || 0) + (+x.pass || 0)), df = price - tt;
+    ps.innerHTML = d.payments.length ? `Schedule adds up to <b>${money(tt)}</b> of a price of ${money(price)}. ${Math.abs(df) < 1 ? 'It matches.' : `<span class="neg">${money(Math.abs(df))} ${df > 0 ? 'still to schedule' : 'too much'}.</span>`}` : ''; }
+}
+async function save() {
+  const d = draft, m = d.mode, per = periods(d); if (saving) return;
+  if (!d.name.trim()) { toast('Give the project a name first'); $('#b-name').focus(); return; }
+  if (d.type !== 'internal' && m === 'new') { if (d.client === '__new' ? !(d.newClient || '').trim() : !d.client) { toast(d.client === '__new' ? 'Type the new client’s name' : 'Choose a client first'); $(d.client === '__new' ? '#b-newclient' : '#b-client').focus(); return; } }
+  if (!d.owner) { toast('Choose an owner'); $('#b-owner').focus(); return; }
+  if (!per.length) { toast('Set a start and an end date'); $('#b-start').focus(); return; }
+  if (d.staffing.some(l => (+l.hours || 0) > 0 && !l.person_id && !l.role_id)) { toast('Choose a person or a role for every line with hours'); return; }
+  if (d.staffing.some(l => l.ask || outside(l, per) > 0)) { toast('Some hours fall outside the project dates. Sort them out in Hours by half-month first'); return; }
+  if (m === 'correct' && !d.reason.trim()) { toast('Add a short reason for the correction'); $('#b-reason').focus(); return; }
+  saving = true; const { data: newId, error } = await sb.rpc('save_budget', { payload: payloadOf(d) }); saving = false;
+  if (error) { fail('Could not save', error); return; }
+  draft = null; totals = null; const to = leave; leave = null;
+  toast({ new: 'Saved', revise: 'Revised quote saved', reforecast: 'Reforecast saved', correct: 'Original budget corrected' }[m]);
+  await H.reloadAll(); H.go(to || 'project-' + newId);
+}
+
+/* ---------- calendar ---------- */
+function closeCal() { const c = $('#cal'); if (c) c.hidden = true; cal = null; }
+function drawCal() {
+  const c = $('#cal'), { y, m, sel } = cal, first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), n = new Date(Date.UTC(y, m, 0)).getUTCDate(), T = today();
+  const lim = cal.id === 'b-start' ? [1, 16] : cal.id === 'b-end' ? [15, n] : null; let cells = '';
+  for (let i = 0; i < first; i++) cells += '<span></span>';
+  for (let dd = 1; dd <= n; dd++) { const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); cells += `<button type="button" class="${iso === sel ? 'on' : ''} ${iso === T ? 'today' : ''}" data-act="calday" data-v="${iso}" ${lim && !lim.includes(dd) ? 'disabled' : ''}>${dd}</button>`; }
+  c.innerHTML = `<div class="calh"><button type="button" data-act="calnav" data-v="-1" aria-label="Previous month">‹</button><b>${MON[m - 1]} ${y}</b><button type="button" data-act="calnav" data-v="1" aria-label="Next month">›</button></div><div class="calg">${'SMTWTFS'.split('').map(x => `<i>${x}</i>`).join('')}${cells}</div>${lim ? `<p class="note" style="margin:8px 0 0">${cal.id === 'b-start' ? 'Projects start on the 1st or the 16th.' : 'Projects end on the 15th or the last day of the month.'}</p>` : ''}`;
+  c.hidden = false;
+}
+function openCal(id) {
+  const inp = document.getElementById(id); if (!inp) return; let c = $('#cal'); if (!c) { c = document.createElement('div'); c.id = 'cal'; c.hidden = true; document.body.appendChild(c); }
+  const sel = parseUS(inp.value), iso = sel || today(); cal = { id, y: +iso.slice(0, 4), m: +iso.slice(5, 7), sel }; drawCal();
+  const r = inp.getBoundingClientRect(); c.style.top = (r.bottom + window.scrollY + 4) + 'px'; c.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - 266)) + 'px';
+}
+
+/* ---------- page hooks ---------- */
+H.pages.quotes = {
+  load,
+  _draft: (p, mode) => p ? openDraft(p, mode) : (draft = blank(mode), true), // used by tests and by the project page
+  view: () => draft ? viewBuilder() : viewHome(),
+  after: () => {
+    if (!draft) return; refresh();
+    if (leave) $('#app').insertAdjacentHTML('beforeend', `<div class="modal"><div class="panel"><div class="hd"><h2>You have unsaved changes</h2></div><div class="bd stack" style="gap:14px"><p class="sub">${draft.name ? '“' + esc(draft.name) + '” has' : 'This quote has'} changes that are not saved yet. Save them, or discard them, before you leave this page.</p>
+      <div class="row"><button class="primary" data-act="leave" data-v="save">Save</button><button data-act="leave" data-v="discard">Discard changes</button><button data-act="leave" data-v="stay">Keep editing</button></div></div></div></div>`);
+  },
+};
+// Stops a change of page while a quote has unsaved changes.
+H.guard = h => { closeCal(); if (draft && h !== 'quotes') { if (draft.dirty) { leave = h; location.hash = 'quotes'; return true; } draft = null; totals = null; } return false; };
+window.addEventListener('beforeunload', e => { if (draft && draft.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- events ---------- */
+const DIRTY = ['coord', 'addstaff', 'delstaff', 'evenline', 'linedates', 'outmove', 'outdrop', 'addpro', 'delpro', 'addexp', 'delexp', 'addpay', 'delpay', 'fitdraft'];
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-act]');
+  if (!e.target.closest('#cal') && !(t && t.dataset.act === 'cal')) closeCal();
+  if (!t || t.tagName === 'SELECT') return; const a = t.dataset.act, v = t.dataset.v, d = draft;
+  if (d && DIRTY.includes(a)) d.dirty = true;
+  if (a === 'cal') { e.preventDefault(); if (cal && cal.id === t.dataset.for) closeCal(); else openCal(t.dataset.for); }
+  else if (a === 'calnav') { cal.m += +v; if (cal.m < 1) { cal.m = 12; cal.y--; } if (cal.m > 12) { cal.m = 1; cal.y++; } drawCal(); }
+  else if (a === 'calday') { const inp = document.getElementById(cal.id); closeCal(); if (inp) { inp.value = usd(v); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } }
+  else if (a === 'q-new') { draft = blank(t.dataset.t); if (v) draft.client = v; totals = null; H.go('quotes'); }
+  else if (a === 'q-edit') { const p = q.projects.find(x => x.id === v); totals = null; if (p && await openDraft(p, t.dataset.m || 'revise')) H.go('quotes'); }
+  else if (!d) return;
+  else if (a === 'leave') { const to = leave; if (v === 'discard') { leave = null; draft = null; totals = null; H.go(to); } else if (v === 'save') { H.render(); await save(); } else { leave = null; H.render(); } }
+  else if (a === 'coord') { const i = d.coord.indexOf(v); i < 0 ? d.coord.push(v) : d.coord.splice(i, 1); H.render(); }
+  else if (a === 'addstaff') { d.staffing.push({ person_id: null, role_id: null, hours: 0, note: '', dist: null }); H.render(); }
+  else if (a === 'delstaff') { d.staffing.splice(+v, 1); H.render(); }
+  else if (a === 'evenline') { d.staffing[+v].dist = null; refresh(); }
+  else if (a === 'linedates') { const l = d.staffing[+v], o = t.dataset.o, n = pi(d.start) - pi(l.ask.start);
+    if (o === 'even') l.dist = null; else if (o === 'shift' && n) { const mm = {}; for (const k in l.dist) mm[pOf(pi(k) + n)] = l.dist[k]; l.dist = mm; } delete l.ask; H.render(); }
+  else if (a === 'outmove' || a === 'outdrop') { const l = d.staffing[+v], per = periods(d); if (!per.length) return;
+    for (const k of Object.keys(l.dist)) if (!per.includes(k)) { if (a === 'outmove') { const to = k < per[0] ? per[0] : per[per.length - 1]; l.dist[to] = (+l.dist[to] || 0) + (+l.dist[k] || 0); } delete l.dist[k]; }
+    l.hours = sum(Object.values(l.dist), x => +x || 0); refresh(); }
+  else if (a === 'addpro') { d.pro.push({ label: 'Pro forecasters', n: 1, hours: 20, rate: 60, note: '' }); H.render(); }
+  else if (a === 'delpro') { d.pro.splice(+v, 1); H.render(); }
+  else if (a === 'addexp') { d.expenses.push({ cat: 'other', label: '', amount: 0, type: 'markup', note: '' }); H.render(); }
+  else if (a === 'delexp') { d.expenses.splice(+v, 1); H.render(); }
+  else if (a === 'addpay') { d.payments.push({ label: '', service: 0, pass: 0, due: d.end || '' }); H.render(); }
+  else if (a === 'delpay') { d.payments.splice(+v, 1); H.render(); }
+  else if (a === 'fitdraft') { if (!totals) return; if (!d.payments.length) d.payments.push({ label: 'On delivery', service: 0, pass: 0, due: d.end || '' });
+    const l = d.payments[d.payments.length - 1], rest = sum(d.payments, x => (+x.service || 0) + (+x.pass || 0)) - (+l.service || 0); l.service = Math.max(0, Math.round((+totals.price || 0) - rest)); H.render(); }
+  else if (a === 'save') await save();
+  else if (a === 'cancel') { const back = d.project_id ? 'project-' + d.project_id : 'quotes'; draft = null; totals = null; leave = null; H.go(back); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && cal) closeCal(); });
+document.addEventListener('change', e => {
+  const t = e.target, d = draft, k = t.dataset.k; if (!d || !k || t.dataset.role) return;
+  if ((k === 'start' || k === 'end') && t.dataset.y === undefined) {
+    const typed = parseUS(t.value); if (typed && typed !== d[k]) { t.value = usd(d[k]); toast(k === 'start' ? 'Start moved to ' + dlabel(d[k]) + '. Projects start on the 1st or the 16th' : 'End moved to ' + dlabel(d[k]) + '. Projects end on the 15th or the last day of the month'); }
+    if (d._drawn && (d._drawn.start !== d.start || d._drawn.end !== d.end)) { d.staffing.forEach(l => { if (l.dist && !l.ask && d._drawn.start) l.ask = { start: d._drawn.start }; }); H.render(); }
+  }
+  else if (k === 'type' || k === 'client' || k === 'cat' || k === 'who') H.render();
+});
+document.addEventListener('input', e => {
+  const t = e.target, k = t.dataset.k, d = draft; if (!d || t.dataset.role || !(k || t.dataset.c)) return; let V = t.value;
+  if (t.dataset.date !== undefined) { const iso = parseUS(V), empty = !V.trim(); t.classList.toggle('bad', !iso && !empty); if (!iso && !empty) return; V = iso || '';
+    if (V && (k === 'start' || k === 'end') && t.dataset.y === undefined) V = snapD(V, k); }
+  d.dirty = true;
+  if (t.dataset.c) { const l = d.staffing[+t.dataset.s], per = periods(d); if (!l.dist) { l.dist = {}; per.forEach(s => l.dist[s] = r1((+l.hours || 0) / per.length)); }
+    l.dist[t.dataset.c] = Math.max(0, +t.value || 0); l.hours = sum(Object.values(l.dist), x => +x || 0); refresh(); return; }
+  if (t.dataset.s !== undefined) { const l = d.staffing[+t.dataset.s];
+    if (k === 'hours') { l.hours = Math.max(0, +t.value || 0); l.dist = null; } else if (k === 'note') { l.note = t.value; return; }
+    else { const [ty, id] = t.value.split(':'); l.person_id = ty === 'p' ? id : null; l.role_id = ty === 'r' ? id : null; } }
+  else if (t.dataset.e !== undefined) { const x = d.expenses[+t.dataset.e]; x[k] = k === 'amount' ? (+t.value || 0) : t.value; if (k === 'cat' && t.value === 'prize') x.type = 'pass'; }
+  else if (t.dataset.f !== undefined) { const x = d.pro[+t.dataset.f]; x[k] = (k === 'label' || k === 'note') ? t.value : (+t.value || 0); }
+  else if (t.dataset.y !== undefined) { const x = d.payments[+t.dataset.y]; x[k] = (k === 'service' || k === 'pass') ? (+t.value || 0) : V; }
+  else if (k === 'indirect' || k === 'adj') d[k] = (+t.value || 0) / 100;
+  else if (k === 'target') d.target = t.value === '' ? '' : (+t.value || 0);
+  else d[k] = V;
+  if (k === 'start' || k === 'end' || k === 'name' || k === 'desc' || k === 'newClient' || k === 'label' || k === 'reason') return;
+  refresh();
+});

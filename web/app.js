@@ -1,0 +1,212 @@
+// Metaculus Project Hub: app shell, sign-in and the Team page.
+// Access is enforced by the database. What this file hides is only for convenience.
+const sb = window.supabase.createClient(window.CONFIG.url, window.CONFIG.key);
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = n => (n < 0 ? '−' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const pct = n => isFinite(n) ? Math.round(n * 100) + '%' : '–';
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dlabel = iso => { if (!iso) return '–'; const [y, m, d] = iso.split('-'); return MON[+m - 1] + ' ' + (+d) + ', ' + y; };
+const usd = iso => iso && iso.length === 10 ? iso.slice(5, 7) + '/' + iso.slice(8, 10) + '/' + iso.slice(0, 4) : '';
+function parseUS(v) {
+  const m = /^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\s*$/.exec(v || ''); if (!m) return null;
+  const mo = +m[1], da = +m[2], y = +m[3];
+  if (mo < 1 || mo > 12 || da < 1 || y < 2000 || y > 2100 || da > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
+  return y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0');
+}
+const today = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
+const fail = (what, error) => { console.error(what, error); toast(what + ': ' + (error.message || 'something went wrong')); };
+
+const LEVELS = { admin: 'Admin', padmin: 'Project admin', owner: 'Project owner', coord: 'Coordinator', none: 'No access' };
+const KINDS = ['Employee', 'Contractor'];
+const WK = 52 / 24; // weeks in a half-month
+
+/* ---------- state ---------- */
+let session = null, me = null;
+let db = { roles: [], rates: {}, people: [], comp: [] };
+let ui = { person: null };
+
+const R = id => db.roles.find(r => r.id === id);
+const P = id => db.people.find(p => p.id === id);
+const isAdmin = () => me && me.access_level === 'admin';
+const seesAll = () => me && (me.access_level === 'admin' || me.access_level === 'padmin');
+const compOf = id => db.comp.filter(c => c.person_id === id).sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+const compAt = (id, d) => { const list = compOf(id); let c = list[0]; for (const x of list) if (x.effective_from <= d) c = x; return c; };
+const tot = c => c ? (+c.salary) + (+c.benefits) + (+c.other) : 0;
+const costRate = (pe, d) => pe.weekly_hours > 0 ? tot(compAt(pe.id, d)) / (pe.weekly_hours * 52) : 0;
+const avail = pe => pe.weekly_hours * pe.project_share * WK;
+const activeOn = (pe, d) => (!pe.end_date || pe.end_date >= d) && (!pe.start_date || pe.start_date <= d);
+
+/* ---------- data ---------- */
+async function loadTeam() {
+  const q = [sb.from('roles').select('*').order('name'), sb.from('people').select('*').order('name')];
+  if (seesAll()) q.push(sb.from('role_rates').select('*'));
+  if (isAdmin()) q.push(sb.from('comp_history').select('*'));
+  const res = await Promise.all(q);
+  for (const r of res) if (r.error) { fail('Could not load the team', r.error); return; }
+  db.roles = res[0].data; db.people = res[1].data;
+  db.rates = {}; if (seesAll()) for (const r of res[2].data) db.rates[r.role_id] = +r.client_rate;
+  db.comp = isAdmin() ? res[seesAll() ? 3 : 2].data : [];
+}
+
+/* ---------- sign-in ---------- */
+function viewSignIn(msg) {
+  $('#nav').innerHTML = ''; $('#who').innerHTML = '';
+  $('#app').innerHTML = `<div class="signin panel"><div class="bd stack" style="gap:14px">
+    <h1>Metaculus Project Hub</h1>
+    <p class="sub">Quotes, budgets, margins and capacity for Metaculus projects.</p>
+    ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+    <div><button class="primary" data-act="signin">Sign in with Google</button></div>
+    <p class="note">Use your Metaculus Google account. Access is given by an admin.</p></div></div>`;
+}
+function viewNoAccess() {
+  $('#nav').innerHTML = '';
+  $('#app').innerHTML = `<div class="signin panel"><div class="bd stack" style="gap:14px">
+    <h1>No access yet</h1>
+    <p class="sub">You are signed in as ${esc(session.user.email)}, but this address has not been given access to the Project Hub. Ask an admin to add you on the Team page.</p>
+    <div><button data-act="signout">Sign out</button></div></div></div>`;
+}
+async function start() {
+  const { data } = await sb.auth.getSession(); session = data.session;
+  if (!session) { viewSignIn(new URLSearchParams(location.hash.slice(1)).get('error_description')); return; }
+  // The database only returns people rows to someone who is on the list with an access level.
+  const { data: rows, error } = await sb.from('people').select('*').ilike('email', session.user.email);
+  if (error) { viewSignIn('Could not check your access: ' + error.message); return; }
+  me = rows && rows[0] && rows[0].access_level !== 'none' ? rows[0] : null;
+  $('#who').innerHTML = `<span>${esc(me ? me.name : session.user.email)}${me ? ' · ' + LEVELS[me.access_level] : ''}</span><button class="sm" data-act="signout">Sign out</button>`;
+  if (!me) { viewNoAccess(); return; }
+  if (location.hash.includes('access_token') || !location.hash) history.replaceState(null, '', location.pathname + '#projects');
+  await loadTeam();
+  for (const p of Object.values(Hub.pages)) if (p.load) await p.load();
+  render();
+}
+
+/* ---------- shell ---------- */
+const TABS = [['projects', 'Projects'], ['clients', 'Clients'], ['quotes', 'Quotes'], ['schedule', 'Schedule'], ['capacity', 'Capacity'], ['team', 'Team'], ['settings', 'Settings']];
+function render() {
+  if (!me) return;
+  const h = (location.hash || '#projects').slice(1);
+  if (Hub.guard && Hub.guard(h)) return;
+  const kind = /^(project|client)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => isAdmin() || (t[0] !== 'team' && t[0] !== 'settings'));
+  $('#nav').innerHTML = tabs.map(([k, l]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}</a>`).join('');
+  $('#app').innerHTML = h === 'team' ? (isAdmin() ? viewTeam() : notYours('The Team page holds salaries and rates, so only admins can open it.'))
+    : h === 'settings' ? (isAdmin() ? (page ? page.view(h) : soon('Settings')) : notYours('Only admins can open Settings.'))
+    : page ? page.view(h) : soon((TABS.find(t => t[0] === h) || TABS[0])[1]);
+  if (page && page.after) page.after();
+}
+const soon = name => `<div><h1>${name}</h1><p class="sub">This page is being built. Projects, Quotes, Team and Settings are ready.</p></div>`;
+const notYours = m => `<div class="panel"><div class="hd"><h2>Not available at your access level</h2></div><div class="bd"><p class="sub">${m}</p></div></div>`;
+
+/* ---------- Team ---------- */
+function viewTeam() {
+  const T = today(), pe = ui.person && (ui.person === 'new' ? { id: 'new', name: '', email: '', role_id: '', kind: 'Employee', weekly_hours: 40, project_share: 0.8, start_date: T, end_date: null, access_level: 'none' } : P(ui.person));
+  const row = x => {
+    const c = compAt(x.id, T), on = activeOn(x, T), r = R(x.role_id);
+    return `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind)}${x.email ? ' · ' + esc(x.email) : ''}</small></td>
+      <td>${r ? esc(r.name) : '<span class="mut">No role</span>'}</td><td class="n">${+x.weekly_hours}</td><td class="n">${pct(x.project_share)}</td><td class="n">${Math.round(avail(x))} h</td>
+      <td class="n">${c ? money(tot(c)) : '<span class="mut">–</span>'}</td><td class="n">${c ? money(costRate(x, T)) + '/h' : '<span class="mut">–</span>'}</td>
+      <td class="n">${r && db.rates[r.id] != null ? money(db.rates[r.id]) + '/h' : '<span class="mut">–</span>'}</td><td>${LEVELS[x.access_level]}</td>
+      <td><span class="pill ${on ? 'active' : ''}">${on ? 'Active' : x.end_date && x.end_date < T ? 'Left ' + dlabel(x.end_date) : 'Starts ' + dlabel(x.start_date)}</span></td></tr>`;
+  };
+  const comps = pe && pe.id !== 'new' ? compOf(pe.id) : [];
+  const edit = pe ? `<div class="panel" id="person-edit"><div class="hd"><h2>${pe.id === 'new' ? 'New person' : esc(pe.name)}</h2><button data-act="person" data-v="">Close</button></div>
+    <div class="bd stack" style="gap:14px"><div class="fields">
+      <label class="f">Name<input id="p-name" value="${esc(pe.name)}"></label>
+      <label class="f">Email (Google account they sign in with)<input id="p-email" type="email" value="${esc(pe.email || '')}" placeholder="name@metaculus.com"></label>
+      <label class="f">Role<select id="p-role"><option value="">No role yet</option>${db.roles.filter(r => r.active || r.id === pe.role_id).map(r => `<option value="${r.id}" ${pe.role_id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="f">Kind<select id="p-kind">${KINDS.map(k => `<option ${pe.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+      <label class="f">Hours per week<input id="p-hrs" type="number" min="0" max="80" step="1" value="${+pe.weekly_hours}"></label>
+      <label class="f">Share of time for projects %<input id="p-share" type="number" min="0" max="100" step="5" value="${Math.round(pe.project_share * 100)}"></label>
+      <label class="f">Start date<input id="p-start" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(pe.start_date)}"></label>
+      <label class="f">End date (leave empty while active)<input id="p-end" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(pe.end_date)}"></label>
+      <label class="f">Access level<select id="p-access">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${pe.access_level === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="row"><button class="primary" data-act="saveperson">${pe.id === 'new' ? 'Add person' : 'Save changes'}</button>
+        ${pe.id !== 'new' && activeOn(pe, T) ? `<button data-act="deact" data-v="${pe.id}">Deactivate from today</button>` : ''}</div>
+      ${pe.id === 'new' ? '<p class="note">Add the person first, then enter what they cost.</p>' : `
+      <div><h2>Cost history</h2><p class="note">Salary, benefits and other costs per year. Add a new line when any of them changes; earlier lines stay, so past work keeps the rate it had.</p>
+      <div class="scroll"><table><thead><tr><th>In effect from</th><th class="n">Salary</th><th class="n">Benefits</th><th class="n">Other</th><th class="n">Total per year</th><th class="n">Cost per hour</th><th></th></tr></thead><tbody>
+      ${comps.map((c, i) => `<tr><td>${dlabel(c.effective_from)}</td><td class="n">${money(c.salary)}</td><td class="n">${money(c.benefits)}</td><td class="n">${money(c.other)}</td><td class="n">${money(tot(c))}</td><td class="n">${money(pe.weekly_hours > 0 ? tot(c) / (pe.weekly_hours * 52) : 0)}/h</td>
+        <td>${comps.length > 1 ? `<button class="sm" data-act="delcomp" data-v="${c.id}">Remove</button>` : '<span class="note">Only entry</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">No cost entered yet.</td></tr>'}
+      <tr><td><input id="cc-from" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(comps.length ? T : pe.start_date || T)}" aria-label="In effect from" style="width:120px"></td>
+        <td class="n"><input id="cc-sal" type="number" min="0" step="1000" placeholder="0" aria-label="Salary" style="width:110px"></td>
+        <td class="n"><input id="cc-ben" type="number" min="0" step="500" placeholder="0" aria-label="Benefits" style="width:100px"></td>
+        <td class="n"><input id="cc-oth" type="number" min="0" step="500" placeholder="0" aria-label="Other" style="width:100px"></td>
+        <td colspan="3"><button class="sm" data-act="addcomp" data-v="${pe.id}">Add cost line</button></td></tr></tbody></table></div></div>`}
+    </div></div>` : '';
+  return `<div class="row spread"><div><h1>Team</h1><p class="sub">People, the hours they have for projects, what they cost and who can sign in. Admin only.</p></div><button class="primary" data-act="person" data-v="new">Add person</button></div>
+  <div class="panel"><div class="scroll"><table><thead><tr><th>Person</th><th>Role</th><th class="n">Hours / week</th><th class="n">For projects</th><th class="n">Per half-month</th><th class="n">Cost per year</th><th class="n">Cost rate</th><th class="n">Client rate</th><th>Access</th><th>Status</th></tr></thead>
+    <tbody>${db.people.map(row).join('') || '<tr><td colspan="10" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
+  ${edit}
+  <div class="panel"><div class="hd"><h2>Roles and client rates</h2><button data-act="addrole">Add role</button></div><div class="scroll"><table>
+    <thead><tr><th>Role</th><th class="n">Client rate $/h</th><th class="n">People</th><th>In use</th></tr></thead><tbody>
+    ${db.roles.map(r => `<tr><td><input data-role="${r.id}" data-k="name" value="${esc(r.name)}" aria-label="Role name" style="width:100%;min-width:200px"></td>
+      <td class="n"><input data-role="${r.id}" data-k="rate" type="number" min="0" step="5" value="${db.rates[r.id] ?? ''}" placeholder="0" aria-label="Client rate" style="width:110px"></td>
+      <td class="n">${db.people.filter(p => p.role_id === r.id).length}</td>
+      <td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-role="${r.id}" data-k="active" ${r.active ? 'checked' : ''}> Active</label></td></tr>`).join('') || '<tr><td colspan="4" class="mut">No roles yet. Add the first one.</td></tr>'}</tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">The client rate is what a quote charges per hour for that role. Changes save when you leave the field. Quotes that are already signed keep their price.</p></div></div>`;
+}
+
+async function savePerson() {
+  const start = parseUS($('#p-start').value), endRaw = $('#p-end').value.trim(), end = endRaw ? parseUS(endRaw) : null;
+  const name = $('#p-name').value.trim(), email = $('#p-email').value.trim().toLowerCase();
+  if (!name) { toast('Enter a name'); $('#p-name').focus(); return; }
+  if (!start) { toast('Enter the start date as MM/DD/YYYY'); $('#p-start').focus(); return; }
+  if (endRaw && !end) { toast('Enter the end date as MM/DD/YYYY, or leave it empty'); $('#p-end').focus(); return; }
+  const access = $('#p-access').value;
+  if (access !== 'none' && !email) { toast('An email is needed for someone who can sign in'); $('#p-email').focus(); return; }
+  if (ui.person === me.id && access !== 'admin') { toast('You cannot remove your own admin access'); return; }
+  const row = { name, email: email || null, role_id: $('#p-role').value || null, kind: $('#p-kind').value, weekly_hours: +$('#p-hrs').value || 0,
+    project_share: Math.max(0, Math.min(1, (+$('#p-share').value || 0) / 100)), start_date: start, end_date: end, access_level: access };
+  const q = ui.person === 'new' ? sb.from('people').insert(row).select().single() : sb.from('people').update(row).eq('id', ui.person).select().single();
+  const { data, error } = await q;
+  if (error) { fail(/people_email_key/.test(error.message) ? 'That email is already on the list' : 'Could not save', error); return; }
+  ui.person = data.id; toast('Saved'); await loadTeam(); render();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  if (t.tagName === 'TR' && e.target.closest('a,input,select,textarea,button,label')) return;
+  const a = t.dataset.act, v = t.dataset.v;
+  if (a === 'signin') {
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: 'metaculus.com', prompt: 'select_account' } } });
+    if (error) fail('Could not start sign-in', error);
+  }
+  else if (a === 'signout') { await sb.auth.signOut(); session = null; me = null; history.replaceState(null, '', location.pathname); viewSignIn(); }
+  else if (a === 'person') { ui.person = v || null; render(); if (v) { const el = $('#person-edit'); if (el) el.scrollIntoView({ block: 'start' }); } }
+  else if (a === 'saveperson') await savePerson();
+  else if (a === 'deact') { const { error } = await sb.from('people').update({ end_date: today() }).eq('id', v); if (error) return fail('Could not deactivate', error); toast('Deactivated. Their history stays'); await loadTeam(); render(); }
+  else if (a === 'addcomp') {
+    const from = parseUS($('#cc-from').value); if (!from) { toast('Enter the date as MM/DD/YYYY'); $('#cc-from').focus(); return; }
+    const row = { person_id: v, effective_from: from, salary: +$('#cc-sal').value || 0, benefits: +$('#cc-ben').value || 0, other: +$('#cc-oth').value || 0 };
+    if (!tot(row)) { toast('Enter the yearly cost'); $('#cc-sal').focus(); return; }
+    const { error } = await sb.from('comp_history').upsert(row, { onConflict: 'person_id,effective_from' }); if (error) return fail('Could not add the cost line', error);
+    toast('Cost line added from ' + dlabel(from)); await loadTeam(); render();
+  }
+  else if (a === 'delcomp') { const { error } = await sb.from('comp_history').delete().eq('id', v); if (error) return fail('Could not remove it', error); toast('Cost line removed'); await loadTeam(); render(); }
+  else if (a === 'addrole') {
+    const { error } = await sb.from('roles').insert({ name: 'New role ' + (db.roles.length + 1) }); if (error) return fail('Could not add the role', error);
+    await loadTeam(); render();
+  }
+});
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.dataset.role) return;
+  const id = t.dataset.role, k = t.dataset.k; let error;
+  if (k === 'rate') ({ error } = await sb.from('role_rates').upsert({ role_id: id, client_rate: Math.max(0, +t.value || 0), updated_at: new Date().toISOString() }));
+  else if (k === 'name') { if (!t.value.trim()) { toast('A role needs a name'); render(); return; } ({ error } = await sb.from('roles').update({ name: t.value.trim() }).eq('id', id)); }
+  else ({ error } = await sb.from('roles').update({ active: t.checked }).eq('id', id));
+  if (error) return fail(/roles_name_key/.test(error.message) ? 'Another role already has that name' : 'Could not save the role', error);
+  toast('Saved'); await loadTeam(); render();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
+window.addEventListener('hashchange', render);
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; me = null; } });
+
+// Shared with the page modules (quotes.js and the ones that follow).
+const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, P, avail, activeOn, isAdmin, seesAll, render,
+  get me() { return me; }, pages: {}, guard: null, data: null,
+  reloadAll: async () => { for (const p of Object.values(Hub.pages)) if (p.load) await p.load(); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
+import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./clients.js')).then(() => import('./planning.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });

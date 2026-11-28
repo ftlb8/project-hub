@@ -1,0 +1,252 @@
+// Projects: the list of projects and the project page.
+// All figures come from the database (projects_overview / project_summary), already cut to the signed-in person's level.
+const H = window.Hub, { sb, $, esc, money, pct, dlabel, today, toast, fail } = H;
+
+let ov = {}, pays = [], det = { id: null }, filter = 'all', busy = false;
+const D = () => H.data;
+const M = () => H.me.access_level !== 'coord';
+const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
+const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
+const mcls = v => v < 0 ? 'neg' : '';
+const dash = '<span class="mut">–</span>';
+const pname = id => (H.P(id) || {}).name || '–';
+const cname = p => p.type === 'internal' ? 'Internal' : (D().clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
+const stageName = p => ({ quote: p.type === 'internal' ? 'Proposed' : 'Quote', active: 'Active', completed: 'Completed', lost: p.type === 'internal' ? 'Dropped' : 'Lost' }[p.stage]);
+const pillCls = p => ({ quote: 'bid', active: 'active', completed: 'completed', lost: 'lost' }[p.stage]);
+const HEALTH = { ok: ['ok', 'On track'], watch: ['watch', 'Watch'], risk: ['risk', 'At risk'] };
+const CATS = { prize: 'Prize pool', compute: 'Compute / LLM', travel: 'Events and travel', personnel: 'Other personnel', other: 'Other' };
+const KIND = { quote: 'Quote', original: 'Original budget', reforecast: 'Reforecast', correction: 'Original budget (corrected)' };
+const tlabel = ts => { if (!ts) return '–'; const d = new Date(ts); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' at ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+const days = (a, b) => (new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5;
+const mrg = (v, price) => price ? `${money(v)} <span class="mut">· ${pct(v / price)}</span>` : money(v);
+
+function payTotals(list) {
+  const z = { svc: 0, pas: 0, invS: 0, invP: 0, paidS: 0, paidP: 0 };
+  for (const x of list) { const s = +x.service_amount || 0, q = +x.pass_amount || 0; z.svc += s; z.pas += q; if (x.status !== 'planned') { z.invS += s; z.invP += q; } if (x.status === 'paid') { z.paidS += s; z.paidP += q; } }
+  z.sched = z.svc + z.pas; z.inv = z.invS + z.invP; z.paid = z.paidS + z.paidP; return z;
+}
+function payStatus(x) {
+  const T = today();
+  if (x.status === 'paid') return ['ok', 'Paid ' + dlabel(x.paid_on)];
+  if (x.status === 'invoiced') return x.invoiced_on && days(x.invoiced_on, T) > 30 ? ['risk', 'Invoiced ' + dlabel(x.invoiced_on) + ', payment late'] : ['watch', 'Invoiced ' + dlabel(x.invoiced_on)];
+  if (x.due_date && x.due_date < T) return ['risk', 'Overdue to invoice']; return ['', 'Planned'];
+}
+
+/* ---------- data ---------- */
+async function load() {
+  const [o, p] = await Promise.all([sb.rpc('projects_overview'), M() ? sb.from('payments').select('*').order('sort') : { data: [] }]);
+  if (o.error) { fail('Could not load projects', o.error); return; }
+  ov = {}; for (const s of o.data || []) ov[s.project_id] = s;
+  pays = p.data || []; det = { id: null };
+}
+async function loadDetail(id) {
+  const s = ov[id], keep = det.id === id ? det.extra : []; if (!s || !s.current_version) { det = { id, pro: [], costs: [], actual: [], money: {}, hours: [], plan: {}, extra: [], typed: {} }; return; }
+  const [pl, cl, ac, mo, ...hx] = await Promise.all([
+    sb.from('pro_lines').select('*').eq('version_id', s.current_version).order('sort'),
+    sb.from('cost_lines').select('*').eq('version_id', s.current_version).order('sort'),
+    sb.from('actual_costs').select('*').eq('project_id', id).order('cost_date'),
+    M() ? sb.from('project_money').select('*').eq('project_id', id).maybeSingle() : { data: {} },
+    sb.from('actual_hours').select('*').eq('project_id', id),
+    sb.from('staff_lines').select('person_id, staff_line_periods(period_start,hours)').eq('version_id', s.current_version)]);
+  const ah = hx[0], sl = hx[1];
+  for (const r of [pl, cl, ac, mo, ah, sl]) if (r.error) { fail('Could not load the project', r.error); break; }
+  const plan = {}; for (const l of sl.data || []) if (l.person_id) for (const x of l.staff_line_periods) { plan[l.person_id] = plan[l.person_id] || {}; plan[l.person_id][x.period_start] = (plan[l.person_id][x.period_start] || 0) + +x.hours; }
+  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, hours: ah.data || [], plan, extra: keep || [], typed: {} };
+}
+async function refresh(id) { await H.reloadAll(); if (id) await loadDetail(id); H.render(); }
+
+/* ---------- list ---------- */
+function viewList() {
+  const m = M(), rows = D().projects.filter(p => ov[p.id]).map(p => ({ p, s: ov[p.id], y: payTotals(pays.filter(x => x.project_id === p.id)) }));
+  const cl = rows.filter(r => !r.s.internal), act = cl.filter(r => r.p.stage === 'active'), quotes = cl.filter(r => r.p.stage === 'quote');
+  const att = rows.filter(r => r.s.health && r.s.health !== 'ok').length;
+  const signed = sum(act, r => +r.s.price || 0), fm = sum(act, r => r.s.forecast ? +r.s.forecast.margin : 0), bm = sum(act, r => r.s.base ? +r.s.base.margin : 0);
+  const won = cl.filter(r => r.s.started), owed = sum(won, r => r.y.inv - r.y.paid);
+  const due = []; won.forEach(r => pays.filter(x => x.project_id === r.p.id && x.status !== 'paid').forEach(x => due.push({ p: r.p, x }))); due.sort((a, b) => (a.x.due_date || '').localeCompare(b.x.due_date || ''));
+  const shown = rows.filter(r => filter === 'all' ? (r.p.stage === 'quote' || r.p.stage === 'active') : filter === 'internal' ? r.s.internal : r.p.stage === filter);
+  const chips = [['all', 'All open'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost'], ['internal', 'Internal']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
+  return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? 'Every quote and project, from first price to final margin.' : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>
+    <button class="primary" data-act="q-new">Start a new quote</button></div>
+  ${m ? `<div class="stats">
+    <div class="stat"><span>Signed, in delivery</span><b>${money(signed)}</b><small>${act.length} active client project${act.length === 1 ? '' : 's'}</small></div>
+    <div class="stat"><span>Open quotes</span><b>${money(sum(quotes, r => +r.s.price || 0))}</b><small>${quotes.length} awaiting a decision</small></div>
+    <div class="stat"><span>Margin, forecast</span><b>${signed ? pct(fm / signed) : '–'}</b><small>${signed ? 'budgeted ' + pct(bm / signed) : 'no active projects'}</small></div>
+    <div class="stat"><span>Invoiced, not yet paid</span><b>${money(owed)}</b><small>across signed projects</small></div>
+    <div class="stat"><span>Need attention</span><b class="${att ? 'neg' : ''}">${att}</b><small>forecast cost above budget</small></div></div>`
+  : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat"><span>Need attention</span><b class="${att ? 'neg' : ''}">${att}</b><small>forecast above budget</small></div></div>`}
+  <div class="panel"><div class="hd"><div class="row" style="gap:6px">${chips}</div></div><div class="scroll"><table>
+    <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Budget spent vs time elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
+    <tbody>${shown.map(({ p, s, y }) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
+      return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}</b><small>${esc(cname(p))}</small></td>
+      <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
+      ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td>` : ''}
+      <td>${!s.started ? '<span class="mut">Not started</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
+      ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? ` <span class="mut">(budget ${pct(bmg / price)})</span>` : '')}</td>
+      <td class="n">${s.started && !s.internal && price ? pct(y.inv / price) : dash}</td>` : ''}
+      <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mut">No projects here yet. Start with a quote.</td></tr>`}</tbody></table></div></div>
+  <p class="note">The bar shows budget spent and the dark tick shows how much of the schedule has passed.${m ? ' Margins on quotes are budgeted, on active projects they are the forecast at completion, and on completed projects they are final.' : ''}</p>
+  ${m ? `<div class="panel"><div class="hd"><h2>Invoices to raise and payments to collect</h2><span class="note">Signed projects, earliest first</span></div><div class="scroll"><table>
+    <thead><tr><th>Expected invoice date</th><th>Project</th><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Status</th></tr></thead>
+    <tbody>${due.slice(0, 8).map(({ p, x }) => { const st = payStatus(x); return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td>${dlabel(x.due_date)}</td><td class="name"><b>${esc(p.name)}</b><small>${esc(cname(p))}</small></td><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td><span class="pill ${st[0]}">${st[1]}</span></td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">Nothing outstanding.</td></tr>'}</tbody></table></div></div>` : ''}`;
+}
+
+/* ---------- project page ---------- */
+function viewProject(id) {
+  const p = D().projects.find(x => x.id === id), s = ov[id];
+  if (!p || !s) return `<div class="panel"><div class="hd"><h2>Not available</h2></div><div class="bd"><p class="sub">This project does not exist, or it is not one you own or coordinate.</p><a class="back" href="#projects">← Projects</a></div></div>`;
+  if (det.id !== id) { if (!busy) { busy = true; loadDetail(id).then(() => { busy = false; H.render(); }); } return '<p class="sub">Loading the project…</p>'; }
+  const m = M(), int = s.internal, st = s.started, fin = p.stage === 'completed', h = HEALTH[s.health], price = +s.price || 0;
+  const list = pays.filter(x => x.project_id === id), y = payTotals(list), a = s.actual || {}, f = s.forecast || {}, base = s.base || {};
+  const parent = p.follow_on_of && D().projects.find(x => x.id === p.follow_on_of), kids = D().projects.filter(x => x.follow_on_of === id);
+  const coords = D().coords.filter(c => c.project_id === id).map(c => pname(c.person_id));
+  let actions = '';
+  if (p.stage === 'quote') actions = !m ? `<button class="primary" data-act="p-edit" data-m="revise" data-v="${id}">Revise hours and costs</button>`
+    : (int ? '' : `<label class="f">Signed price<input id="signed-price" type="number" step="500" value="${Math.round(price / 100) * 100}"></label>`) + `<button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button><button data-act="p-edit" data-m="revise" data-v="${id}">${int ? 'Revise plan' : 'Revise quote'}</button>`;
+  if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}`;
+  const stage = fin ? '(final)' : st ? '(forecast)' : '(budget)';
+  const stats = !m ? `
+    <div class="stat"><span>Staff hours budgeted</span><b>${hrs(s.hours)}</b><small>${s.lines.length} people or roles</small></div>
+    <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${st ? pct(+s.elapsed) + ' of the schedule has passed' : 'not started'}</small></div>
+    <div class="stat"><span>Forecast hours</span><b>${st ? hrs(+s.actual_hours + +s.remaining_hours) : hrs(s.hours)}</b><small>logged plus still planned</small></div>
+    <div class="stat"><span>Pro forecaster and other costs</span><b>${money(+s.pro.budget + +s.markup.budget + +s.pass.budget)}</b><small>${st ? money(+s.pro.actual + +s.markup.actual + +s.pass.actual) + ' recorded so far' : 'budgeted'}</small></div>`
+  : int ? `
+    <div class="stat"><span>Budget at cost</span><b>${money(st ? base.own : s.own)}</b><small>${hrs(s.hours)} planned</small></div>
+    <div class="stat"><span>Spent to date</span><b>${st ? money(a.own) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
+    <div class="stat"><span>Forecast at completion</span><b>${money(f.own)}</b><small>${st ? (s.over >= 0 ? '+' : '−') + pct(Math.abs(s.over)) + ' against the original budget' : 'at today’s cost rates'}</small></div>
+    <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${s.hours_assumed ? 'assumed to plan' : 'from time sheets'}</small></div>` : `
+    <div class="stat"><span>${s.contracted ? 'Signed price' : 'Quoted price'}</span><b>${money(price)}</b><small>${st ? 'of which pass-through ' + money(s.pass.budget) : 'suggested ' + money(s.suggested)}</small></div>
+    <div class="stat"><span>Budget at client rates</span><b>${money(s.budget)}</b><small>${hrs(s.hours)} of staff time</small></div>
+    <div class="stat"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
+    <div class="stat"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
+    <div class="stat"><span>Invoiced</span><b>${st ? money(y.inv) : '–'}</b><small>${st ? money(y.paid) + ' paid' : (list.length + ' instalment' + (list.length === 1 ? '' : 's') + ' planned')}</small></div>`;
+  const dv = (bud, fc, costRow) => { const d = fc - bud, bad = costRow ? d > 0.5 : d < -0.5; return `<td class="n ${bad ? 'neg' : Math.abs(d) > 0.5 ? 'pos' : ''}">${Math.abs(d) < 0.5 ? '–' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</td>`; };
+  const crow = (l, bud, act, fc) => `<tr><td>${l}</td><td class="n">${money(bud)}</td><td class="n">${money(act)}</td><td class="n">${money(fc)}</td>${dv(+bud, +fc, true)}</tr>`;
+  const margin = m && st && !int ? `<div class="panel"><div class="hd"><h2>Margin: budget against actual</h2><span class="note">At what it costs us. ${fin ? 'Final figures.' : 'Forecast = actual to date plus the remaining plan at today’s cost rates.'}</span></div><div class="scroll"><table>
+    <thead><tr><th></th><th class="n">Original budget</th><th class="n">Actual to date</th><th class="n">${fin ? 'Final' : 'Forecast at completion'}</th><th class="n">Difference</th></tr></thead><tbody>
+    <tr><td>Price</td><td class="n">${money(price)}</td><td class="n mut">–</td><td class="n">${money(price)}</td><td class="n">–</td></tr>
+    ${crow('Staff cost', base.staff_cost, a.staff_cost, f.staff_cost)}${crow('Pro forecasters', base.pro, s.pro.actual, s.pro.forecast)}${crow('Other costs', base.markup, s.markup.actual, s.markup.forecast)}${crow('Pass-through', base.pass, s.pass.actual, s.pass.forecast)}${crow('Overhead (' + pct(+s.oh_staff_pct) + ' of staff, ' + pct(+s.oh_other_pct) + ' of other costs)', base.overhead, a.overhead, f.overhead)}
+    <tr class="total"><td>Margin</td><td class="n">${mrg(+base.margin, price)}</td><td class="n mut">–</td><td class="n ${mcls(f.margin)}">${mrg(+f.margin, price)}</td>${dv(+base.margin, +f.margin, false)}</tr></tbody></table></div></div>` : '';
+  const paidOut = +s.pass.actual || 0;
+  const payments = int || !m ? '' : `<div class="panel"><div class="hd"><h2>Invoices and payments</h2><span class="note">${st ? 'Amounts are fixed by the contract' : 'Draft schedule. Edit it with Revise quote'}</span></div>
+    ${list.length ? `<div class="scroll"><table><thead><tr><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Expected invoice date</th><th>Status</th><th></th></tr></thead><tbody>
+    ${list.map(x => { const ps = st ? payStatus(x) : ['', 'Planned']; return `<tr><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td>${dlabel(x.due_date)}</td><td><span class="pill ${ps[0]}">${ps[1]}</span></td>
+      <td>${!st ? '' : (x.status === 'paid' ? '' : `<button class="sm" data-act="p-pay" data-o="${x.status === 'planned' ? 'invoiced' : 'paid'}" data-v="${x.id}">${x.status === 'planned' ? 'Mark invoiced' : 'Mark paid'}</button> `) + (x.status === 'planned' ? '' : `<button class="sm" data-act="p-pay" data-o="undo" data-v="${x.id}">${x.status === 'paid' ? 'Undo paid' : 'Undo invoiced'}</button>`)}</td></tr>`; }).join('')}
+    <tr class="total"><td>Total</td><td class="n">${money(y.svc)}</td><td class="n">${money(y.pas)}</td><td colspan="3">${Math.abs(y.sched - price) > 1 ? `<span class="neg">Schedule is ${money(Math.abs(y.sched - price))} ${y.sched > price ? 'above' : 'below'} the price of ${money(price)}</span> ${st ? `<button class="sm" data-act="p-fit" data-v="${id}">Fit last instalment</button>` : ''}` : 'Matches the price'}</td></tr></tbody></table></div>` : `<div class="bd"><p class="note">No payment schedule yet.${st ? '' : ' Add one with Revise quote.'}</p></div>`}
+    ${st ? `<div class="bd two" style="border-top:1px solid var(--line);gap:14px 48px"><dl class="kv"><dt class="cap-h">Service</dt><dt>Service invoiced</dt><dd>${money(y.invS)} of ${money(y.svc)}</dd><dt>Service paid</dt><dd>${money(y.paidS)}</dd><dt>Our cost to date, without pass-through</dt><dd>${money(a.own - paidOut)}</dd><dt>Service invoiced minus cost to date</dt><dd class="${mcls(y.invS - (a.own - paidOut))}">${money(y.invS - (a.own - paidOut))}</dd></dl>
+      <dl class="kv"><dt class="cap-h">Pass-through</dt><dt>Pass-through invoiced</dt><dd>${money(y.invP)} of ${money(y.pas)}</dd><dt>Pass-through collected</dt><dd>${money(y.paidP)}</dd><dt>Pass-through paid out by us</dt><dd>${money(paidOut)}</dd><dt>Paid out but not yet collected</dt><dd class="${paidOut - y.paidP > 0 ? 'neg' : ''}">${money(Math.max(0, paidOut - y.paidP))}</dd></dl></div>` : ''}</div>`;
+  const cat = !m ? [['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual]].concat(int ? [] : [['Pass-through', s.pass.budget, s.pass.actual]])
+    : int ? [['Staff time at cost', s.staff_price, a.staff_price], ['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual]]
+    : [['Staff time', s.staff_price, a.staff_price], ['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual], ['Indirect (' + pct(+s.indirect_pct) + ')', s.indirect, a.indirect], ['Pass-through', s.pass.budget, s.pass.actual]];
+  const bva = (bud, act) => { bud = +bud || 0; act = +act || 0; return `<td class="n">${money(bud)}</td>${st ? `<td class="n">${money(act)}</td><td><div class="bar ${act > bud ? 'over' : ''}"><i style="width:${bud ? Math.min(100, act / bud * 100) : 0}%"></i></div></td><td class="n ${act > bud ? 'neg' : ''}">${money(bud - act)}</td>` : ''}`; };
+  const totB = m ? s.budget : +s.pro.budget + +s.markup.budget + +s.pass.budget, totA = m ? a.cost : +s.pro.actual + +s.markup.actual + +s.pass.actual;
+  const hasCR = s.lines.some(l => l.client_rate != null), hasCost = s.lines.some(l => l.cost_rate != null);
+  const team = s.lines.map(l => { const pe = l.person_id && H.P(l.person_id), role = H.R(l.role_id || (pe && pe.role_id)), fc = +l.actual_hours + +l.remaining_hours;
+    return `<tr><td>${pe ? esc(pe.name) : '<span class="mut">Person not decided</span>'}${l.note ? `<div class="note" style="white-space:normal;max-width:260px">${esc(l.note)}</div>` : ''}</td><td>${role ? esc(role.name) : '–'}</td><td>${l.manual ? 'By hand' : 'Even'}</td>
+      ${hasCR ? `<td class="n">${money(l.client_rate)}/h</td>` : ''}${hasCost ? `<td class="n">${money(l.cost_rate)}/h</td>` : ''}<td class="n">${hrs(l.hours)}</td>
+      ${st ? `<td class="n">${hrs(l.actual_hours)}</td><td><div class="bar ${+l.actual_hours > +l.hours ? 'over' : ''}"><i style="width:${+l.hours ? Math.min(100, l.actual_hours / l.hours * 100) : 0}%"></i></div></td><td class="n">${hrs(l.remaining_hours)}</td><td class="n ${fc > +l.hours + .5 ? 'neg' : ''}">${hrs(fc)}</td>` : ''}</tr>`; }).join('');
+  const tname = { pro: 'Pro forecaster payment', markup: 'Other cost', pass: 'Pass-through paid out' };
+  const costs = st ? `<div class="panel"><div class="hd"><h2>Costs recorded</h2><span class="note">Entered by hand for now. Ramp and QuickBooks can feed this later</span></div><div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Description</th><th>Type</th><th class="n">Amount</th></tr></thead><tbody>
+    ${det.actual.map(e => `<tr><td>${dlabel(e.cost_date)}</td><td>${esc(e.label)}</td><td>${tname[e.type]}</td><td class="n">${money(e.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing recorded yet.</td></tr>'}
+    ${p.stage === 'active' ? `<tr><td>${dlabel(today())}</td><td><input id="act-l" placeholder="Description" aria-label="Description" style="width:100%"></td><td><select id="act-t" aria-label="Type">${Object.entries(tname).filter(([k]) => !int || k !== 'pass').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td class="n"><input id="act-a" type="number" min="0" step="100" placeholder="0" aria-label="Amount" style="width:110px"> <button class="sm" data-act="p-cost" data-v="${id}">Record</button></td></tr>` : ''}</tbody></table></div></div>` : '';
+  return `<a class="back" href="#projects">← Projects</a>
+  <div class="row spread"><div><div class="row"><h1>${esc(p.name)}</h1><span class="pill ${pillCls(p)}">${stageName(p)}</span>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
+    ${p.description ? `<p style="margin:8px 0 10px;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
+    <p class="sub">${esc(int ? 'Internal project' : cname(p))} · ${dlabel(p.start_date)} to ${dlabel(p.end_date)} · Owner ${esc(pname(p.owner_id))}${coords.length ? ' · Coordinators ' + coords.map(esc).join(', ') : ''}</p>
+    ${parent ? `<p class="sub" style="margin-top:6px">Follow-on of <a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a></p>` : ''}${kids.length ? `<p class="sub" style="margin-top:6px">Follow-on projects: ${kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')}</p>` : ''}
+    <p class="note logline">Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}</p></div>
+    <div class="row" style="align-items:flex-end">${actions}</div></div>
+  <div class="stats">${stats}</div>
+  ${m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label>${/^https?:\/\//.test(det.money.contract_url || '') ? `<a class="lnk" href="${esc(det.money.contract_url)}" target="_blank" rel="noopener">Open contract</a>` : '<span class="note">No contract linked yet</span>'}</div></div>` : ''}
+  ${margin}${payments}
+  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
+    <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
+    <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
+  <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time sheets'}</span></div><div class="scroll"><table>
+    <thead><tr><th>Person</th><th>Role</th><th>Spread</th>${hasCR ? '<th class="n">Client rate</th>' : ''}${hasCost ? '<th class="n">Cost rate today</th>' : ''}<th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Still planned</th><th class="n">Forecast</th>' : ''}</tr></thead>
+    <tbody>${team || '<tr><td colspan="9" class="mut">No one on this project yet.</td></tr>'}<tr class="total"><td colspan="${3 + (hasCR ? 1 : 0) + (hasCost ? 1 : 0)}">Total</td><td class="n">${hrs(s.hours)}</td>${st ? `<td class="n">${hrs(s.actual_hours)}</td><td></td><td class="n">${hrs(s.remaining_hours)}</td><td class="n">${hrs(+s.actual_hours + +s.remaining_hours)}</td>` : ''}</tr></tbody></table></div></div>
+  ${det.pro.length || det.costs.length ? `<div class="panel"><div class="hd"><h2>Pro forecasters and other costs</h2><span class="note">Budgeted lines</span></div><div class="scroll"><table>
+    <thead><tr><th>Line</th><th>Category</th><th>Notes</th><th>Treatment</th><th class="n">Budget</th></tr></thead><tbody>
+    ${det.pro.map(x => `<tr><td>${esc(x.label || 'Pro forecasters')}</td><td>Pro forecasters</td><td class="wrapc">${+x.forecasters} × ${+x.hours_each} h at ${money(x.rate)}/h${x.note ? '. ' + esc(x.note) : ''}</td><td>${int ? 'At cost' : 'Marked up'}</td><td class="n">${money(x.forecasters * x.hours_each * x.rate)}</td></tr>`).join('')}
+    ${det.costs.map(e => `<tr><td>${esc(e.label || CATS[e.category])}</td><td>${CATS[e.category]}</td><td class="wrapc">${esc(e.note || '')}</td><td>${int ? 'At cost' : e.treatment === 'pass' ? 'Pass-through' : 'Marked up'}</td><td class="n">${money(e.amount)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+  ${hoursPanel(p, s)}${costs}
+  <div class="panel"><div class="hd"><h2>Budget history</h2><span class="note">${st ? 'The original budget is the baseline. Reforecasts sit beside it' : 'Every saved quote is kept'}</span></div><div class="scroll"><table>
+    <thead><tr><th>Version</th><th>Saved</th><th class="n">Hours</th>${m ? `<th class="n">Budget</th><th class="n">Price</th>${int ? '' : '<th class="n">Margin</th>'}` : ''}<th>Saved by</th><th>Note</th></tr></thead>
+    <tbody>${s.versions.map((v, i) => `<tr><td>${v.kind === 'quote' && i > 0 ? 'Revised quote' : v.kind === 'original' && !v.is_baseline ? 'Original budget (replaced)' : KIND[v.kind]}${v.is_current && s.versions.length > 1 ? ' <span class="mut">· current</span>' : ''}</td><td>${tlabel(v.created_at)}</td><td class="n">${hrs(v.hours)}</td>
+      ${m ? `<td class="n">${v.budget != null ? money(v.budget) : '–'}</td><td class="n">${int || v.price == null ? '–' : money(v.price)}</td>${int ? '' : `<td class="n">${+v.price ? pct(v.margin / v.price) : '–'}</td>`}` : ''}<td>${esc(v.by || '–')}</td><td class="wrapc">${esc(v.note)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+/* ---------- hours worked (admins and project admins) ---------- */
+const r1 = n => Math.round(n * 10) / 10;
+function hoursPanel(p, s) {
+  if (!H.seesAll() || !s.started) return '';
+  const P = H.period, T = today(), last = p.stage === 'completed' || p.end_date < T ? p.end_date : T;
+  let per = []; if (p.start_date <= last) for (let n = P.pi(p.start_date); n <= P.pi(last) && per.length < 72; n++) per.push(P.pOf(n));
+  for (const r of det.hours) if (!per.includes(r.period_start)) per.push(r.period_start); per.sort();
+  const ids = [...new Set([...s.lines.filter(l => l.person_id).map(l => l.person_id), ...det.hours.map(r => r.person_id), ...det.extra])];
+  const got = (pid, d) => { const k = pid + '|' + d; if (k in det.typed) return det.typed[k]; const r = det.hours.find(x => x.person_id === pid && x.period_start === d); return r ? String(r1(+r.hours)) : ''; };
+  const others = H.db.people.filter(x => !ids.includes(x.id));
+  return `<div class="panel" id="hours-panel"><div class="hd"><h2>Hours worked</h2><span class="note">${det.hours.length ? 'Entered hours are used for actual cost' : 'Nothing entered yet, so past half-months count as run to plan'}</span></div>
+    ${!per.length ? '<div class="bd"><p class="note">The project has not started yet.</p></div>' : `<div class="scroll"><table class="hrs stick"><thead><tr><th>Person</th><th class="n">Total</th>${per.map(P.phead).join('')}</tr></thead><tbody>
+    ${ids.map(pid => { const pl = det.plan[pid] || {}, tot = sum(per, d => +got(pid, d) || 0);
+      return `<tr><td><b>${esc(pname(pid))}</b></td><td class="n">${hrs(tot)}</td>${per.map(d => `<td class="hc"><input type="number" min="0" step="0.5" data-ah data-p="${pid}" data-s="${d}" value="${esc(got(pid, d))}" aria-label="Hours worked by ${esc(pname(pid))} from ${d}"><small>${pl[d] ? 'plan ' + r1(pl[d]) : ''}</small></td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${per.length + 2}" class="mut">No people on this project yet.</td></tr>`}
+    </tbody></table></div>
+    <div class="bd row" style="border-top:1px solid var(--line)"><button class="primary" data-act="p-hours" data-v="${p.id}">Save hours</button>
+      <select id="ah-add" aria-label="Add a person"><option value="">Add a person who is not in the budget…</option>${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+      <span class="note">Type the hours each person worked in each half-month. Leave a cell empty when there is nothing to enter; clear a cell to remove what was entered. Once anything is saved, empty past half-months count as zero. Cost is worked out from each person’s cost rate in that period.</span></div>`}</div>`;
+}
+const keepTyped = () => { document.querySelectorAll('[data-ah]').forEach(i => { det.typed[i.dataset.p + '|' + i.dataset.s] = i.value; }); };
+async function saveHours(id) {
+  keepTyped(); const up = [], del = [];
+  for (const [k, v] of Object.entries(det.typed)) { const [person_id, period_start] = k.split('|'), had = det.hours.find(x => x.person_id === person_id && x.period_start === period_start);
+    if (v === '' || v == null) { if (had) del.push({ person_id, period_start }); }
+    else if (!had || +had.hours !== +v) up.push({ project_id: id, person_id, period_start, hours: Math.max(0, +v || 0), source: 'manual' }); }
+  if (!up.length && !del.length) { toast('Nothing to save'); return; }
+  if (up.length) { const { error } = await sb.from('actual_hours').upsert(up, { onConflict: 'project_id,person_id,period_start' }); if (error) return fail('Could not save the hours', error); }
+  for (const d of del) { const { error } = await sb.from('actual_hours').delete().eq('project_id', id).eq('person_id', d.person_id).eq('period_start', d.period_start); if (error) return fail('Could not remove hours', error); }
+  toast('Hours saved'); await refresh(id);
+}
+
+/* ---------- page hooks ---------- */
+H.proj = { ov: () => ov, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls };
+H.pages.projects = { load, view: viewList };
+H.pages.project = { view: h => viewProject(h.slice(8)) };
+
+/* ---------- events ---------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  if (t.tagName === 'TR' && e.target.closest('a,input,select,textarea,button,label')) return;
+  const a = t.dataset.act, v = t.dataset.v, o = t.dataset.o;
+  if (a === 'p-filter') { filter = v; H.render(); }
+  else if (a === 'p-open') H.go('project-' + v);
+  else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m)) H.go('quotes'); }
+  else if (a === 'p-stage') {
+    const sp = $('#signed-price'), arg = { p_project: v, p_action: o }; if (o === 'won' && sp && +sp.value > 0) arg.p_signed_price = +sp.value;
+    const { error } = await sb.rpc('set_stage', arg); if (error) return fail('Could not change the stage', error);
+    toast({ won: 'Marked as won. Budget and price are now fixed', lost: 'Closed', completed: 'Marked as completed' }[o]); await refresh(v);
+  }
+  else if (a === 'p-pay') {
+    const x = pays.find(z => z.id === v); if (!x) return; const T = today();
+    const row = o === 'invoiced' ? { status: 'invoiced', invoiced_on: T } : o === 'paid' ? { status: 'paid', paid_on: T } : x.status === 'paid' ? { status: 'invoiced', paid_on: null } : { status: 'planned', invoiced_on: null };
+    const { error } = await sb.from('payments').update(row).eq('id', v); if (error) return fail('Could not update the instalment', error);
+    toast(o === 'invoiced' ? 'Marked as invoiced' : o === 'paid' ? 'Marked as paid' : 'Undone'); await refresh(x.project_id);
+  }
+  else if (a === 'p-fit') {
+    const list = pays.filter(x => x.project_id === v), l = list[list.length - 1], s = ov[v]; if (!l || !s) return;
+    const rest = sum(list, x => (+x.service_amount || 0) + (+x.pass_amount || 0)) - (+l.service_amount || 0);
+    const { error } = await sb.from('payments').update({ service_amount: Math.max(0, Math.round((+s.price || 0) - rest)) }).eq('id', l.id); if (error) return fail('Could not update the instalment', error);
+    await refresh(v);
+  }
+  else if (a === 'p-hours') await saveHours(v);
+  else if (a === 'p-cost') {
+    const amt = +$('#act-a').value || 0, lab = $('#act-l').value.trim(); if (!amt || !lab) { toast('Add a description and an amount'); return; }
+    const { error } = await sb.from('actual_costs').insert({ project_id: v, label: lab, amount: amt, type: $('#act-t').value, created_by: H.me.id }); if (error) return fail('Could not record the cost', error);
+    toast('Cost recorded'); await refresh(v);
+  }
+});
+document.addEventListener('change', async e => {
+  const t = e.target; if (t.id === 'ah-add' && t.value) { keepTyped(); det.extra.push(t.value); H.render(); return; }
+  if (t.id !== 'contract') return;
+  const { error } = await sb.from('project_money').update({ contract_url: t.value.trim() }).eq('project_id', t.dataset.proj); if (error) return fail('Could not save the contract link', error);
+  toast('Contract link saved'); det.money.contract_url = t.value.trim(); H.render();
+});
