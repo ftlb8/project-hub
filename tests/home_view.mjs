@@ -43,35 +43,35 @@ const [ann, pia, olu, bea, dev] = people;
 me = ann; logs = []; entries = [];
 let html = await put();
 check('admin, nothing logged: clean html', !bad(html));
-check('admin: own late lines (max 3) then "and N more" not needed for 2 periods', />Your time log for Oct 16–31, 2026 is late</.test(html) && />Your time log for Nov 1–15, 2026 is late</.test(html));
-check('admin: people late', />5 people are late with time logs</.test(html));
-check('admin: open quotes awaiting a decision (2)', />2 open quotes awaiting a decision</.test(html));
+check('admin: own late time log is not repeated outside the Time panel', !/Your time log for/.test(html) && /pill risk">Late, was due/.test(html));
+check('admin: Late panel lists people late with time logs', /<div class="panel" id="h-late"><div class="hd"><h2>Late<\/h2>/.test(html) && /<a class="lnk" href="#teamtime">5 people are late with time logs</.test(html));
+check('admin: no open-quotes line (it lives on Quotes)', !/awaiting a decision/.test(html));
 check('admin: Ann owns no unhealthy project, so no attention line', !/need attention|needs attention/.test(html));
 check('admin: heading and sub line', /<h1>Hello, Ann<\/h1><p class="sub">Nov 28, 2026 · Nov 16–30, 2026</.test(html));
-check('admin: Needs you is the only colour block', count(html, /kblock/g) === 1 && /kblock act/.test(html));
-check('admin: exactly one primary button', count(html, /class="primary"/g) === 1);
-check('admin: needs-you lines are links', count(html, /<li><a href="#(time|teamtime|quotes|projects)">/g) === 4);
+check('admin: no Needs you block and no colour block', !/Needs you|kblock/.test(html));
+check('admin: exactly one primary button', count(html, /class="primary[ "]/g) === 1);
+check('admin: Coming up then Late are the first row', /<div class="h-cols">\s*<div class="panel" id="h-coming">/.test(html) && html.indexOf('id="h-coming"') < html.indexOf('id="h-late"') && html.indexOf('id="h-late"') < html.indexOf('<h2>Time</h2>'));
 
 // more than 3 late periods (Oct 16, Nov 1, Nov 16, Dec 1): "and N more"
 today = '2026-12-30'; me = ann; html = await put();
-check('4 late periods: 3 lines then "and 1 more"', count(html, /Your time log for [^<]+ is late/g) === 3 && />and 1 more</.test(html));
+check('many late periods: still nothing about own time outside the Time panel', !/Your time log for/.test(html));
 today = '2026-11-28';
 
 // Nothing late, everything logged: only the open quotes line for admin, none for others
 everyone(); await pg.time.load(); await pg.teamtime.load(); html = pg.home.view();
-check('admin all logged: only the quotes line', count(html, /<li><a /g) === 1 && />2 open quotes/.test(html));
+check('admin all logged: Late panel says nothing is late', /id="h-late">.*?<p class="sub" style="margin:0">Nothing is late\.</s.test(html) && !/href="#teamtime">\d/.test(html));
 me = olu; html = pg.home.view();
-check('owner with a project on watch: attention line only, with link to projects', count(html, /<li><a /g) === 1 && /<a href="#projects">1 of your projects needs attention</.test(html));
+check('owner with a project on watch: said in My projects, nothing in Late', /<b>1<\/b> needs attention\./.test(html.split('<h2>My projects</h2>')[1].split('</div></div>')[0]) && /Nothing is late\./.test(html));
 check('owner: no admin lines', !/late with time logs|open quotes? awaiting/.test(html));
 me = bea; html = pg.home.view();
-check('coordinator all logged: nothing needs you, plain panel, no colour block', /Nothing needs you right now\./.test(html) && !/kblock|class="[^"]*\bact\b/.test(html));
-check('coordinator: still one primary button', count(html, /class="primary"/g) === 1);
+check('coordinator all logged: nothing late, no colour block', /Nothing is late\./.test(html) && !/Nothing needs you/.test(html) && !/kblock|class="[^"]*\bact\b/.test(html));
+check('coordinator: still one primary button', count(html, /class="primary[ "]/g) === 1);
 me = pia; html = pg.home.view();
-check('project admin: quotes line, no attention line (owns none)', />2 open quotes awaiting a decision</.test(html) && !/attention/.test(html));
+check('project admin: no quotes line, no attention (owns none)', !/awaiting a decision|attention/.test(html));
 
 // not late yet: "Log your time for ... by ..." line
 today = '2026-11-20'; logs = []; for (const x of people) logs.push(log(x.id, '2026-10-16')); await pg.time.load(); await pg.teamtime.load(); me = bea; html = pg.home.view();
-check('closed but not due: "Log your time for Nov 1–15, 2026 by Nov 22"', />Log your time for Nov 1–15, 2026 by Nov 22</.test(html) && !/is late/.test(html));
+check('closed but not due: no reminder line outside the Time panel', !/Log your time for/.test(html) && /Nothing is late\./.test(html));
 check('time panel: last closed is not logged, due Nov 22; current open', /Nov 1–15, 2026<\/span><span class="pill">Not logged, due Nov 22</.test(html) && /Nov 16–30, 2026<\/span><span class="pill">Open, due Dec 7</.test(html));
 today = '2026-11-28';
 everyone(); await pg.time.load(); await pg.teamtime.load(); html = pg.home.view();
@@ -90,7 +90,7 @@ check('coordinator: coordinator of 1, logging time to 1 (old, completed and othe
 html = await as(ann);
 check('admin: owner of 2 (Beta, Zulu), plus 1 quote (Gamma)', bold(sumOf(html)) === 'You are on **2 active projects**: owner of 2. Plus 1 open quote.');
 html = await as(olu);
-check('owner: singular "1 active project", "owner of 1", plus the proposed internal one', bold(sumOf(html)) === 'You are on **1 active project**: owner of 1. Plus 1 open quote.');
+check('owner: singular "1 active project", "owner of 1", plus the proposed internal one', bold(sumOf(html)) === 'You are on **1 active project**: owner of 1. Plus 1 open quote. **1** needs attention.');
 html = await as(dev);
 check('nobody: not on any open project', sumOf(html) === 'You are not on any open project.');
 // all three roles at once, two quotes
@@ -158,7 +158,7 @@ for (const who of people) for (const t of ['2026-11-20', '2026-11-28', '2026-12-
   if (/\$|\d\s?h\b|\bhours?\b|class="bar"/i.test(h) || /%/.test(out) || bad(h)) leak += who.access_level + '@' + t + ' '; }
 check('no "$" or hours figures anywhere, no "%" outside the time panel, on any level (' + leak + ')', !leak);
 check('percentages do appear in the time panel', /%/.test(went(pg.home.view())));
-check('one primary and at most one colour block for every level', (() => { for (const who of people) { me = who; const h = pg.home.view(); if (count(h, /class="primary"/g) !== 1 || count(h, /kblock|stat act/g) > 1) return false; } return true; })());
+check('one primary and at most one colour block for every level', (() => { for (const who of people) { me = who; const h = pg.home.view(); if (count(h, /class="primary[ "]/g) !== 1 || count(h, /kblock|stat act/g) > 1) return false; } return true; })());
 
 // the Log time button goes to My time
 let wentTo = null; window.Hub.go = h => { wentTo = h; };

@@ -288,3 +288,9 @@ button.sm.more{padding:3px 9px;font-size:15px;line-height:1.1}
 .amenu[hidden]{display:none}
 .amenu button{background:none;border:0;border-radius:8px;padding:7px 12px;text-align:left;font-size:13.5px;font-weight:400;color:var(--ink);white-space:nowrap}
 .amenu button:hover,.amenu button:focus-visible{background:var(--hover);outline:0}
+
+/* Home: three rows of two panels on a wide screen (Coming up | Late, Time | Where my time went, Shortcuts | My projects); each pair shares a height so edges line up */
+.h-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:stretch} .h-cols>.panel{margin:0}
+@media (max-width:900px){ .h-cols{grid-template-columns:minmax(0,1fr)} }
+.h-cols>.panel>.hd button.sm{margin-block:-3px} /* the small button must not make its title bar taller than the others */
+#h-late a.lnk{color:var(--warn)} /* late items read as attention, in the amber used for "watch" */

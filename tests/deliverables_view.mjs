@@ -57,7 +57,7 @@ const click = async (act, v, extra) => { const el = { tagName: 'BUTTON', dataset
 const fire = async (type, el) => { for (const f of listeners[type] || []) await f({ target: el }); };
 const reset = () => { writes = []; rpcs = []; toasts = []; fails = []; errs = {}; };
 const calls = () => rpcs.filter(r => r.n !== 'projects_overview' && r.n !== 'project_hours'); // the reloads after a change also call the overview
-const colourBlocks = h => count(h, /kblock|stat act|class="[^"]*\bhi\b/g), primaries = h => count(h, /class="primary"/g);
+const colourBlocks = h => count(h, /kblock|stat act|class="[^"]*\bhi\b/g), primaries = h => count(h, /class="primary[ "]/g);
 
 /* ---------- status and ready to invoice ---------- */
 await as(ann); const D = H.deliv, L = id => D.list().find(d => d.id === id);
@@ -186,36 +186,36 @@ await as(olu); html = await page('p1'); check('active project page (owner): one 
 
 /* ---------- Home ---------- */
 const home = async who => { await as(who); return pg.home.view(); };
-const lines = h => [...h.matchAll(/<li><a href="#([^"]+)"([^>]*)>([^<]+)<\/a><\/li>/g)].map(m => [m[1], m[3], (m[2].match(/data-v="(\w+)"/) || [])[1]]);
-const dlines = h => lines(h).filter(l => /deliver|late \(|instalment|more$/.test(l[1]) && !/time/.test(l[0]));
+const lines = h => [...h.matchAll(/<li><a(?: class="lnk")? href="#([^"]+)"([^>]*)>([^<]+)<\/a><\/li>/g)].map(m => [m[1], m[3], (m[2].match(/data-v="(\w+)"/) || [])[1]]);
+const dlines = h => lines(h).filter(l => /deliverable|was due|instalment|more$/.test(l[1]) && !/time/.test(l[0]));
 html = await home(ann);
-check('home admin: own late item links to the project page', JSON.stringify(lines(html).filter(l => /Beta rules/.test(l[1]))) === JSON.stringify([['project-p2', 'Beta rules is late (was due Nov 25)', undefined]]));
+check('home admin: own late item links to the project page', JSON.stringify(lines(html).filter(l => /Beta rules/.test(l[1]))) === JSON.stringify([['project-p2', 'Beta rules · Beta · was due Nov 25', undefined]]));
 check('home admin: others\' late items are one line, not counted twice, with the Late filter', JSON.stringify(lines(html).filter(l => /late$/.test(l[1]) && /deliver/.test(l[1]))) === JSON.stringify([['deliveries', '2 other deliverables are late', 'late']]));
 check('home admin: ready to invoice line with its filter', JSON.stringify(lines(html).filter(l => /ready/.test(l[1]))) === JSON.stringify([['deliveries', '1 instalment is ready to invoice', 'ready']]));
-check('home admin: only one colour block, one primary, no bad text', colourBlocks(html) === 1 && primaries(html) === 1 && !bad(html));
+check('home admin: no colour block, one primary, no bad text', colourBlocks(html) === 0 && primaries(html) === 1 && !bad(html));
 html = await home(bea);
-check('home coordinator: own late item only, no instalment line, no count line', JSON.stringify(dlines(html).map(l => l[1])) === JSON.stringify(['Report 2 is late (was due Nov 20)']));
+check('home coordinator: own late item only, no instalment line, no count line', JSON.stringify(dlines(html).map(l => l[1])) === JSON.stringify(['Report 2 · Alpha · was due Nov 20']));
 html = await home(olu);
-check('home owner: own late item, plus others on projects they own (Report 2 on Alpha), not other people\'s projects (Beta)', JSON.stringify(dlines(html).map(l => l[1])) === JSON.stringify(['Echo wrap is late (was due Nov 27)', '1 other deliverable is late', '1 instalment is ready to invoice']));
-html = await home(pia); check('home project admin: sees every late item (3), none of them hers', JSON.stringify(dlines(html).map(l => l[1])) === JSON.stringify(['3 deliverables are late', '1 instalment is ready to invoice']));
+check('home owner: own late item, plus others on projects they own (Report 2 on Alpha), not other people\'s projects (Beta)', JSON.stringify(dlines(html).map(l => l[1])) === JSON.stringify(['1 instalment is ready to invoice', 'Echo wrap · Echo · was due Nov 27', '1 other deliverable is late']));
+html = await home(pia); check('home project admin: sees every late item (3), none of them hers', JSON.stringify(dlines(html).map(l => l[1])) === JSON.stringify(['1 instalment is ready to invoice', '3 deliverables are late']));
 html = await home(dev); check('home unrelated coordinator: nothing about deliveries', !dlines(html).length);
 // every late item belongs to the person: per-item lines are enough
 const hold = tables.deliverables; tables.deliverables = baseDeliverables().map(d => d.id === 'v2' || d.id === 'v6' ? { ...d, responsible_id: 'o' } : d);
-html = await home(olu); check('home: when all late items are mine, the per-item lines only (no count line)', JSON.stringify(dlines(html).map(l => l[1]).filter(t => /late/.test(t))) === JSON.stringify(['Report 2 is late (was due Nov 20)', 'Beta rules is late (was due Nov 25)', 'Echo wrap is late (was due Nov 27)']));
+html = await home(olu); check('home: when all late items are mine, the per-item lines only (no count line)', JSON.stringify(dlines(html).map(l => l[1]).filter(t => /was due|late/.test(t))) === JSON.stringify(['Report 2 · Alpha · was due Nov 20', 'Beta rules · Beta · was due Nov 25', 'Echo wrap · Echo · was due Nov 27']));
 tables.deliverables.push(dv('v11', 'p1', 'Report 11', '2026-11-26', 'o')); html = await home(olu);
-check('home: more than 3 own late items: 3 lines then "and 1 more" to my deliveries', JSON.stringify(dlines(html).map(l => l[1]).filter(t => /late|more/.test(t))) === JSON.stringify(['Report 2 is late (was due Nov 20)', 'Beta rules is late (was due Nov 25)', 'Report 11 is late (was due Nov 26)', 'and 1 more']) && JSON.stringify(lines(html).find(l => l[1] === 'and 1 more')) === JSON.stringify(['deliveries', 'and 1 more', 'mine']));
+check('home: more than 3 own late items: 3 lines then "and 1 more" to my deliveries', JSON.stringify(dlines(html).map(l => l[1]).filter(t => /was due|late|more/.test(t))) === JSON.stringify(['Report 2 · Alpha · was due Nov 20', 'Beta rules · Beta · was due Nov 25', 'Report 11 · Alpha · was due Nov 26', 'and 1 more']) && JSON.stringify(lines(html).find(l => l[1] === 'and 1 more')) === JSON.stringify(['deliveries', 'and 1 more', 'mine']));
 tables.deliverables = hold;
 
 html = await home(ann); let cu = html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s);
-check('coming up: after the Time panel and before My projects; "<name> · <project> · due <date>" linking the project; See all deliveries', cu && html.indexOf('<h2>Time</h2>') < html.indexOf('<h2>Coming up</h2>') && html.indexOf('<h2>Coming up</h2>') < html.indexOf('<h2>My projects</h2>') && />Beta launch · Beta · due Dec 3</.test(cu[0]) && /href="#project-p2"/.test(cu[0]) && /<a class="lnk" href="#deliveries" data-act="h-deliv" data-v="open">See all deliveries<\/a>/.test(cu[0]));
-check('coming up (admin): only mine / owned / coordinated, undelivered, not late', count(cu[0], /<li>/g) === 1);
+check('coming up: first panel, before Late; "<name> · <project> · due <date>" linking the project; See all deliveries', cu && html.indexOf('<h2>Coming up</h2>') < html.indexOf('<h2>Late</h2>') && html.indexOf('<h2>Late</h2>') < html.indexOf('<h2>Time</h2>') && />Beta launch · Beta · due Dec 3</.test(cu[0]) && /href="#project-p2"/.test(cu[0]) && /<a class="lnk" href="#deliveries" data-act="h-deliv" data-v="open">See all deliveries<\/a>/.test(cu[0]));
+check('coming up (admin): only mine / owned / coordinated, undelivered, not late', count(cu[0], /<li><a class="lnk" href="#project-/g) === 1 && /^[^]*?<ul class="h-lines"><li><a class="lnk" href="#deliveries" data-act="h-deliv" data-v="ready">/.test(cu[0]));
 html = await home(olu); cu = html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s);
 check('coming up (owner): own projects in date order, no late, no delivered, no undated', JSON.stringify([...cu[0].matchAll(/>([^<]* · [^<]*)</g)].map(m => m[1])) === JSON.stringify(['Report 3 · Alpha · due Dec 5', 'Report 4 · Alpha · due Dec 30']));
 html = await home(bea); cu = html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s);
 check('coming up (coordinator): the coordinated project, and what she is responsible for elsewhere', JSON.stringify([...cu[0].matchAll(/>([^<]* · [^<]*)</g)].map(m => m[1])) === JSON.stringify(['Beta launch · Beta · due Dec 3', 'Report 3 · Alpha · due Dec 5', 'Report 4 · Alpha · due Dec 30']));
-html = await home(dev); check('coming up: hidden entirely when there is none', !/Coming up|h-coming/.test(html));
+html = await home(dev); check('coming up: says nothing is due soon when there is none', /id="h-coming">.*?Nothing due soon\./s.test(html) && !/href="#project-/.test(html.split('id="h-coming"')[1].split('id="h-late"')[0]));
 tables.deliverables = baseDeliverables().concat([dv('v12', 'p1', 'R12', '2026-12-06', 'o'), dv('v13', 'p1', 'R13', '2026-12-07', 'o'), dv('v14', 'p1', 'R14', '2026-12-08', 'o')]); html = await home(olu);
-check('coming up: at most 4', count(html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s)[0], /<li>/g) === 4 && !/Report 4 · Alpha/.test(html)); tables.deliverables = hold;
+check('coming up: at most 4', count(html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s)[0], /<li><a class="lnk" href="#project-/g) === 4 && !/Report 4 · Alpha/.test(html)); tables.deliverables = hold;
 check('home: "Deliveries" shortcut for every level', people.every(p => { me = p; return /<a href="#deliveries">Deliveries<\/a>/.test(pg.home.view()); }));
 check('home: one primary and at most one colour block for every level', people.every(p => { me = p; const h = pg.home.view(); return primaries(h) === 1 && colourBlocks(h) <= 1; }));
 await as(ann); for (const f of listeners.click) await f({ target: { closest: () => ({ dataset: { act: 'h-deliv', v: 'late' } }) } });
