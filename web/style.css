@@ -250,3 +250,8 @@ td.g b{font-weight:600}
 .t-ctl>.r-dl{margin-left:auto}
 button:disabled{opacity:.5;cursor:default}
 @media (max-width:700px){ .t-ctl>.r-dl{margin-left:0} }
+
+/* Programmes */
+.name small a{display:inline}
+@media (max-width:700px){ .pg-fields{grid-template-columns:minmax(0,1fr)} }
+.pg-add{display:flex;gap:8px;align-items:center;flex:1 1 300px;justify-content:flex-end} .pg-add input{flex:1 1 140px;max-width:260px;height:35px;padding-block:0} .pg-add button{height:35px;padding-block:0}

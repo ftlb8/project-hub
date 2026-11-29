@@ -91,7 +91,7 @@ function render() {
   if (!me) return;
   const h = (location.hash || '#time').slice(1);
   if (Hub.guard && Hub.guard(h)) return;
-  const kind = /^(project|client)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => t[0] === 'team' || t[0] === 'settings' ? isAdmin() : t[0] === 'teamtime' || t[0] === 'reports' ? seesAll() : true);
+  const kind = /^(project|client|programme)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients', programme: 'projects' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => t[0] === 'team' || t[0] === 'settings' ? isAdmin() : t[0] === 'teamtime' || t[0] === 'reports' ? seesAll() : true);
   const ok = new Set(tabs.map(t => t[0]));
   const groups = GROUPS.map(([g, items]) => [g, items.filter(t => ok.has(t[0]))]).filter(g => g[1].length), curG = groups.find(g => g[1].some(t => t[0] === cur)) || groups[0];
   // Two levels: the groups on the dark bar, the pages of the current group on the row below.
@@ -216,4 +216,4 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; m
 const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { for (const p of Object.values(Hub.pages)) if (p.load) await p.load(); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
-import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./clients.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
+import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });

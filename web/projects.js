@@ -9,6 +9,7 @@ const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
 const mcls = v => v < 0 ? 'neg' : '';
 const dash = '<span class="mut">–</span>';
+const gname = id => (D().programmes || []).find(g => g.id === id);
 const pname = id => (H.P(id) || {}).name || '–';
 const cname = p => p.type === 'internal' ? 'Internal' : (D().clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
 const stageName = p => ({ quote: p.type === 'internal' ? 'Proposed' : 'Quote', active: 'Active', completed: 'Completed', lost: p.type === 'internal' ? 'Dropped' : 'Lost' }[p.stage]);
@@ -79,7 +80,7 @@ function viewList() {
   <div class="panel"><div class="hd"><div class="row" style="gap:6px">${chips}</div></div><div class="scroll"><table>
     <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Budget spent vs time elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${shown.map(({ p, s, y }) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
-      return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}</b><small>${esc(cname(p))}</small></td>
+      return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}</b><small>${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
       <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
       ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td>` : ''}
       <td>${!s.started ? '<span class="mut">Not started</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
@@ -87,6 +88,7 @@ function viewList() {
       <td class="n">${s.started && !s.internal && price ? pct(y.inv / price) : dash}</td>` : ''}
       <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mut">No projects here yet. Start with a quote.</td></tr>`}</tbody></table></div></div>
   <p class="note">The bar shows budget spent and the dark tick shows how much of the schedule has passed.${m ? ' Margins on quotes are budgeted, on active projects they are the forecast at completion, and on completed projects they are final.' : ''}</p>
+  ${H.programmes ? H.programmes.panel() : ''}
   ${m ? `<div class="panel"><div class="hd"><h2>Invoices to raise and payments to collect</h2><span class="note">Signed projects, earliest first</span></div><div class="scroll"><table>
     <thead><tr><th>Expected invoice date</th><th>Project</th><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Status</th></tr></thead>
     <tbody>${due.slice(0, 8).map(({ p, x }) => { const st = payStatus(x); return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td>${dlabel(x.due_date)}</td><td class="name"><b>${esc(p.name)}</b><small>${esc(cname(p))}</small></td><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td><span class="pill ${st[0]}">${st[1]}</span></td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">Nothing outstanding.</td></tr>'}</tbody></table></div></div>` : ''}`;
@@ -156,6 +158,8 @@ function viewProject(id) {
     ${p.description ? `<p style="margin:8px 0 10px;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
     <p class="sub">${esc(int ? 'Internal project' : cname(p))} · ${dlabel(p.start_date)} to ${dlabel(p.end_date)} · Owner ${esc(pname(p.owner_id))}${coords.length ? ' · Coordinators ' + coords.map(esc).join(', ') : ''}</p>
     ${parent ? `<p class="sub" style="margin-top:6px">Follow-on of <a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a></p>` : ''}${kids.length ? `<p class="sub" style="margin-top:6px">Follow-on projects: ${kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')}</p>` : ''}
+    ${H.seesAll() ? `<label class="f" style="max-width:320px;margin-top:8px">Part of programme<select id="p-prog" data-proj="${id}"><option value="">None</option>${(D().programmes || []).map(g => `<option value="${g.id}" ${p.programme_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>`
+      : gname(p.programme_id) ? `<p class="sub" style="margin-top:6px">Part of <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></p>` : ''}
     <p class="note logline">Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}</p></div>
     <div class="row" style="align-items:flex-end">${actions}</div></div>
   <div class="stats">${stats}</div>
@@ -252,6 +256,10 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target; if (t.id === 'ah-add' && t.value) { keepTyped(); det.extra.push(t.value); H.render(); return; }
+  if (t.id === 'p-prog') {
+    const { error } = await sb.from('projects').update({ programme_id: t.value || null }).eq('id', t.dataset.proj); if (error) return fail('Could not save the programme', error);
+    toast(t.value ? 'Added to the programme' : 'Removed from the programme'); await refresh(t.dataset.proj); return;
+  }
   if (t.id !== 'contract') return;
   const { error } = await sb.from('project_money').update({ contract_url: t.value.trim() }).eq('project_id', t.dataset.proj); if (error) return fail('Could not save the contract link', error);
   toast('Contract link saved'); det.money.contract_url = t.value.trim(); H.render();
