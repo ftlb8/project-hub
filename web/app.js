@@ -30,6 +30,23 @@ let db = { roles: [], rates: {}, people: [], comp: [] };
 let ui = { person: null };
 
 const R = id => db.roles.find(r => r.id === id);
+// Roles and client rates: saved rows that read as text. One row at a time opens for editing; roles are never deleted, only deactivated.
+let roleEdit = null; // a role id, 'new', or null
+function rolesPanel() {
+  const form = r => `<tr><td><input id="role-name" value="${esc(r ? r.name : '')}" placeholder="Role name" aria-label="Role name" style="width:100%;min-width:200px"></td>
+      <td class="n"><input id="role-rate" type="number" min="0" step="5" value="${r ? db.rates[r.id] ?? '' : ''}" placeholder="0" aria-label="Client rate, dollars per hour" style="width:110px"></td>
+      <td class="n">${r ? db.people.filter(p => p.role_id === r.id).length : '–'}</td><td>${r ? (r.active ? '<span class="pill ok">Active</span>' : '<span class="pill">Inactive</span>') : ''}</td>
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="role-save">Save</button><button class="sm" data-act="role-cancel">Cancel</button></div></td></tr>`;
+  const row = r => roleEdit === r.id ? form(r) : `<tr${r.active ? '' : ' class="mut"'}><td class="name"><b>${esc(r.name)}</b></td>
+      <td class="n">${db.rates[r.id] != null ? money(db.rates[r.id]) : '–'}</td><td class="n">${db.people.filter(p => p.role_id === r.id).length}</td>
+      <td>${r.active ? '<span class="pill ok">Active</span>' : '<span class="pill">Inactive</span>'}</td>
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm" data-act="role-edit" data-v="${r.id}">Edit</button><button class="sm" data-act="role-active" data-v="${r.id}">${r.active ? 'Deactivate' : 'Reactivate'}</button></div></td></tr>`;
+  const list = db.roles.slice().sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.name.localeCompare(b.name)); // active first, inactive at the end
+  return `<div class="panel" id="roles-panel"><div class="hd"><h2>Roles and client rates</h2><button data-act="role-add" aria-expanded="${roleEdit === 'new'}">Add role</button></div><div class="scroll"><table>
+    <thead><tr><th>Role</th><th class="n">Client rate $/h</th><th class="n">People</th><th>Status</th><th></th></tr></thead><tbody>
+    ${roleEdit === 'new' ? form(null) : ''}${list.map(row).join('') || (roleEdit === 'new' ? '' : '<tr><td colspan="5" class="mut">No roles yet. Add the first one.</td></tr>')}</tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">The client rate is what a quote charges per hour for that role. Quotes that are already signed keep their price. A role cannot be deleted, because people and past quotes point to it: deactivate it and it stops being offered for new people and quotes.</p></div></div>`;
+}
 const P = id => db.people.find(p => p.id === id);
 const isAdmin = () => me && me.access_level === 'admin';
 const seesAll = () => me && (me.access_level === 'admin' || me.access_level === 'padmin');
@@ -148,13 +165,7 @@ function viewTeam() {
   <div class="panel"><div class="scroll"><table><thead><tr><th>Person</th><th>Role</th><th class="n">Hours / week</th><th class="n">For projects</th><th class="n">Per half-month</th><th class="n">Cost per year</th><th class="n">Cost rate</th><th class="n">Client rate</th><th>Access</th><th>Status</th></tr></thead>
     <tbody>${db.people.map(row).join('') || '<tr><td colspan="10" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
   ${edit}
-  <div class="panel"><div class="hd"><h2>Roles and client rates</h2><button data-act="addrole">Add role</button></div><div class="scroll"><table>
-    <thead><tr><th>Role</th><th class="n">Client rate $/h</th><th class="n">People</th><th>In use</th></tr></thead><tbody>
-    ${db.roles.map(r => `<tr><td><input data-role="${r.id}" data-k="name" value="${esc(r.name)}" aria-label="Role name" style="width:100%;min-width:200px"></td>
-      <td class="n"><input data-role="${r.id}" data-k="rate" type="number" min="0" step="5" value="${db.rates[r.id] ?? ''}" placeholder="0" aria-label="Client rate" style="width:110px"></td>
-      <td class="n">${db.people.filter(p => p.role_id === r.id).length}</td>
-      <td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-role="${r.id}" data-k="active" ${r.active ? 'checked' : ''}> Active</label></td></tr>`).join('') || '<tr><td colspan="4" class="mut">No roles yet. Add the first one.</td></tr>'}</tbody></table></div>
-    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">The client rate is what a quote charges per hour for that role. Changes save when you leave the field. Quotes that are already signed keep their price.</p></div></div>`;
+  ${rolesPanel()}`;
 }
 
 async function savePerson() {
@@ -195,20 +206,27 @@ document.addEventListener('click', async e => {
     toast('Cost line added from ' + dlabel(from)); await loadTeam(); render();
   }
   else if (a === 'delcomp') { const { error } = await sb.from('comp_history').delete().eq('id', v); if (error) return fail('Could not remove it', error); toast('Cost line removed'); await loadTeam(); render(); }
-  else if (a === 'addrole') {
-    const { error } = await sb.from('roles').insert({ name: 'New role ' + (db.roles.length + 1) }); if (error) return fail('Could not add the role', error);
-    await loadTeam(); render();
+  else if (a === 'role-add') { roleEdit = roleEdit === 'new' ? null : 'new'; render(); const f = $('#role-name'); if (f && f.focus) f.focus(); }
+  else if (a === 'role-edit') { roleEdit = v; render(); const f = $('#role-name'); if (f && f.focus) f.focus(); }
+  else if (a === 'role-cancel') { roleEdit = null; render(); }
+  else if (a === 'role-save') await saveRole();
+  else if (a === 'role-active') {
+    const r = R(v); if (!r) return; const n = db.people.filter(p => p.role_id === v).length, was = r.active;
+    const { error } = await sb.from('roles').update({ active: !was }).eq('id', v); if (error) return fail('Could not change the role', error);
+    toast(was ? 'Role deactivated' + (n ? '. The ' + n + (n === 1 ? ' person' : ' people') + ' with it keep it' : '') : 'Role reactivated'); await loadTeam(); render();
   }
 });
-document.addEventListener('change', async e => {
-  const t = e.target; if (!t.dataset.role) return;
-  const id = t.dataset.role, k = t.dataset.k; let error;
-  if (k === 'rate') ({ error } = await sb.from('role_rates').upsert({ role_id: id, client_rate: Math.max(0, +t.value || 0), updated_at: new Date().toISOString() }));
-  else if (k === 'name') { if (!t.value.trim()) { toast('A role needs a name'); render(); return; } ({ error } = await sb.from('roles').update({ name: t.value.trim() }).eq('id', id)); }
-  else ({ error } = await sb.from('roles').update({ active: t.checked }).eq('id', id));
-  if (error) return fail(/roles_name_key/.test(error.message) ? 'Another role already has that name' : 'Could not save the role', error);
-  toast('Saved'); await loadTeam(); render();
-});
+async function saveRole() {
+  const name = ($('#role-name').value || '').trim(), raw = $('#role-rate').value, rate = Math.max(0, +raw || 0);
+  if (!name) { toast('A role needs a name'); $('#role-name').focus(); return; }
+  const dup = e => fail(/roles_name_key/.test(e.message) ? 'Another role already has that name' : 'Could not save the role', e);
+  let id = roleEdit;
+  if (id === 'new') { const { data, error } = await sb.from('roles').insert({ name }).select('id').single(); if (error) return dup(error); id = data.id; }
+  else { const { error } = await sb.from('roles').update({ name }).eq('id', id); if (error) return dup(error); }
+  if (raw !== '' || db.rates[id] != null) { const { error } = await sb.from('role_rates').upsert({ role_id: id, client_rate: rate, updated_at: new Date().toISOString() }); if (error) return fail('The role was saved, but not its rate', error); }
+  toast(roleEdit === 'new' ? 'Role added' : 'Role saved'); roleEdit = null; await loadTeam(); render();
+}
+document.addEventListener('keydown', e => { if (!roleEdit || !e.target.closest || !e.target.closest('#roles-panel')) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveRole(); } else if (e.key === 'Escape') { roleEdit = null; render(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; me = null; } });

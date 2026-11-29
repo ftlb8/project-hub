@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team preview (made-up data)</title>
+<link rel="stylesheet" href="../web/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&display=swap">
+</head><body>
+<!-- The real app shell (web/app.js) on an in-memory database, to look at the Team page without signing in. Serve from the project root. -->
+<div class="chrome"><header class="top"><div class="wrap"><a class="brand" href="#home">Me<b>tic</b>ulus</a><nav id="nav"></nav><span class="who" id="who"></span></div></header>
+<div class="subnav"><div class="wrap" id="subnav"></div></div></div>
+<main class="wrap" id="app"><p class="sub">Loading…</p></main>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+const T = {
+  roles: [['r1', 'Research Lead', true], ['r2', 'Senior Researcher', true], ['r3', 'Program Manager', true], ['r4', 'Engineer', true], ['r5', 'Legacy Analyst', false]].map(([id, name, active]) => ({ id, name, active })),
+  role_rates: [['r1', 220], ['r2', 180], ['r3', 150], ['r5', 120]].map(([role_id, client_rate]) => ({ role_id, client_rate })),
+  people: [['a', 'Sample Person', 'admin', 'r3'], ['o', 'Olu Adeyemi', 'owner', 'r1'], ['b', 'Bea Novak', 'coord', 'r2'], ['d', 'Dev Rao', 'coord', 'r2']].map(([id, name, access_level, role_id]) => ({ id, name, access_level, role_id, email: id + '@example.org', weekly_hours: 40, start_date: '2025-01-01', end_date: null })),
+  comp_history: [],
+};
+let n = 0;
+function chain(name) {
+  const rows = T[name] || (T[name] = []); let out = () => rows.slice(), one = false, f = [];
+  const c = {
+    select: () => c, order: () => c, limit: () => c, gte: () => c, lte: () => c, in: () => c, is: () => c, neq: () => c,
+    ilike: (k, v) => { f.push(r => String(r[k]).toLowerCase() === String(v).toLowerCase()); return c; },
+    eq: (k, v) => { f.push(r => r[k] === v); return c; },
+    single: () => { one = true; return c; }, maybeSingle: () => { one = true; return c; },
+    insert: row => { const r = { id: 'n' + (++n), active: true, ...row }; rows.push(r); out = () => [r]; return c; },
+    update: patch => { out = () => { const hit = rows.filter(r => f.every(g => g(r))); hit.forEach(r => Object.assign(r, patch)); return hit; }; const run = out; out = () => (c._done = c._done || run()); return c; },
+    upsert: row => { const key = name === 'role_rates' ? 'role_id' : 'id', hit = rows.find(r => r[key] === row[key]); if (hit) Object.assign(hit, row); else rows.push(row); out = () => [row]; return c; },
+    delete: () => c,
+    then: (res, rej) => { let d = out(); if (!c._done) d = d.filter(r => f.every(g => g(r))); return Promise.resolve({ data: one ? d[0] || null : d, error: null }).then(res, rej); },
+  };
+  const px = new Proxy(c, { get: (t, k) => k in t ? (typeof t[k] === 'function' && k !== 'then' ? (...a) => { t[k](...a); return px; } : t[k]) : () => px }); // any other filter is ignored
+  return px;
+}
+window.CONFIG = { url: 'x', key: 'x' };
+window.supabase = { createClient: () => ({ from: chain, rpc: () => Promise.resolve({ data: [], error: null }),
+  auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: 'a@example.org' } } } }), onAuthStateChange: () => {}, signOut: () => Promise.resolve() } }) };
+if (!location.hash) location.hash = '#team';
+</script>
+<script type="module" src="../web/select.js"></script>
+<script type="module" src="../web/app.js"></script>
+</body></html>
