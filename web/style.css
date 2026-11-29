@@ -11,7 +11,7 @@
   --ink:#262837; --body:#4b4d5b; --muted:#676973; --line:#dcdce0;
   --nav-bg:#262837; --nav-fg:#ffffff; --nav-mut:#a9aab4;
   --accent:#6644e0; --accent-soft:#ece7fd; --on-accent:#ffffff; --nav-accent:#a98dff;
-  --th:#eeeef2; --line2:#c6c6cf; --fill:#f0f0f3; --menu:#ffffff; --hover:#efeff3; --shadow:0 12px 32px rgba(20,23,30,.16);
+  --th:#f6f6f8; --line2:#c6c6cf; --fill:#f0f0f3; --menu:#ffffff; --hover:#efeff3; --shadow:0 12px 32px rgba(20,23,30,.16);
   --hi:#262837; --hi-fg:#ffffff; --act:#e4dcee; --act-fg:#3c2b45;
   --good:#07805c; --good-soft:#dff3ea; --warn:#8a5f00; --warn-soft:#fbefcf; --bad:#c2332f; --bad-soft:#fde3e2;
   --display:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -21,7 +21,7 @@
   --ink:#f2f3f7; --body:#cfd0d6; --muted:#a7a8ad; --line:#353741;
   --nav-bg:#15171e; --nav-fg:#ffffff; --nav-mut:#a7a8ad;
   --accent:#a98dff; --accent-soft:#2c2545; --on-accent:#15171e; --nav-accent:#a98dff;
-  --th:#262933; --line2:#454856; --fill:#262933; --menu:#2a2d38; --hover:#363a47; --shadow:0 12px 32px rgba(0,0,0,.5);
+  --th:#1b1d25; --line2:#454856; --fill:#262933; --menu:#2a2d38; --hover:#363a47; --shadow:0 12px 32px rgba(0,0,0,.5);
   --hi:#f2f3f7; --hi-fg:#15171e; --act:#3c2b45; --act-fg:#e4dcee;
   --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; color-scheme:dark } }
 :root[data-theme="dark"]{
@@ -29,7 +29,7 @@
   --ink:#f2f3f7; --body:#cfd0d6; --muted:#a7a8ad; --line:#353741;
   --nav-bg:#15171e; --nav-fg:#ffffff; --nav-mut:#a7a8ad;
   --accent:#a98dff; --accent-soft:#2c2545; --on-accent:#15171e; --nav-accent:#a98dff;
-  --th:#262933; --line2:#454856; --fill:#262933; --menu:#2a2d38; --hover:#363a47; --shadow:0 12px 32px rgba(0,0,0,.5);
+  --th:#1b1d25; --line2:#454856; --fill:#262933; --menu:#2a2d38; --hover:#363a47; --shadow:0 12px 32px rgba(0,0,0,.5);
   --hi:#f2f3f7; --hi-fg:#15171e; --act:#3c2b45; --act-fg:#e4dcee;
   --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; color-scheme:dark }
 *{box-sizing:border-box}
