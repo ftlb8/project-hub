@@ -108,6 +108,11 @@ function viewStrip() {
 function viewLog() {
   const list = periodList();
   if (!list.length) return `<div class="panel"><div class="hd"><h2>Log time</h2></div><div class="bd"><p class="sub">Time tracking starts ${dlabel(typeof H.settings.time_tracking_start === 'string' ? H.settings.time_tracking_start : H.me.start_date)}. Nothing to log yet.</p></div></div>`;
+  if (!unlogged().length && !S.open) { // up to date: no form. A past period is changed with Edit under Past periods, the open one can be logged early from here
+    const cur = curPeriod(), end = pe().endP(cur);
+    return `<div class="panel" id="t-log"><div class="hd"><h2>Log time</h2>${logOf(cur) ? '' : `<button class="sm" data-act="t-log" data-v="${cur}">Log ${plabel(cur)} early</button>`}</div>
+      <div class="bd"><p style="margin:0"><b>You are up to date.</b> <span class="mut">${logOf(cur) ? `${plabel(cur)} is already logged.` : `${plabel(cur)} closes on ${dlabel(end)} and can be logged after that.`} To change a past period, use Edit under Past periods.</span></p></div></div>`;
+  }
   const p = S.period, c = calc(), log = logOf(p), prev = prevLog(p), prevVals = prev ? Object.fromEntries(entriesOf(prev.period_start).map(e => [keyOf(e), +e.value])) : {};
   const opts = list.slice().reverse().map(x => `<option value="${x}" ${x === p ? 'selected' : ''}>${plabel(x)}${logOf(x) ? ' · logged' : ''}</option>`).join('');
   let ask = '';
@@ -126,7 +131,7 @@ function viewLog() {
       ${ask}
       <div class="scroll"><table><thead><tr><th>Project or category</th><th class="n">${S.unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">${S.unit === 'percent' ? 'In hours' : ''}</th><th class="n t-last">Last period</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4" class="mut">There is nothing to log time against yet.</td></tr>'}<tr class="total"><td colspan="4" id="t-total">${totalHtml(c)}</td></tr></tbody></table></div>
-      <div class="row"><button class="primary" data-act="t-save">Save time</button><button data-act="t-copy">Copy last period</button><button class="ghost" data-act="t-clear">Clear</button></div>
+      <div class="row"><button class="primary" data-act="t-save">Save time</button><button data-act="t-copy">Copy last period</button><button class="ghost" data-act="t-clear">Clear</button>${unlogged().length ? '' : '<button class="ghost" data-act="t-close">Close</button>'}</div>
     </div></div>`;
 }
 
@@ -149,9 +154,16 @@ function viewHistory() {
 
 function view() {
   ensure();
-  return `<div><h1>My time</h1><p class="sub">Log how your time was split over the half-month. Percentages must add up to 100.</p></div>${viewStrip()}${viewLog()}${viewHistory()}`;
+  return `<div><h1>My time</h1><p class="sub">Log how your time was split over the half-month. Percentages must add up to 100.</p></div>${viewStrip()}${viewLog()}${viewHistory()}${viewDone()}`;
+}
+function viewDone() { // the window shown right after a save: says it worked and offers where to go next
+  const d = S.done; if (!d) return '';
+  return `<div class="modal" id="t-done" role="dialog" aria-modal="true" aria-labelledby="t-done-h"><div class="panel"><div class="hd"><h2 id="t-done-h">Time saved</h2></div><div class="bd stack" style="gap:14px">
+    <p style="margin:0">Your time for <b>${esc(plabel(d.saved))}</b> is logged.${d.next ? ` ${esc(plabel(d.next))} is still to log.` : ' You are up to date.'}</p>
+    <div class="row">${d.next ? `<button class="primary" data-act="t-done-next">Log ${esc(plabel(d.next))}</button><button data-act="t-done-home">Back to Home</button>` : `<button class="primary" data-act="t-done-home">Back to Home</button>`}<button class="ghost" data-act="t-done-close">Stay here</button></div></div></div></div>`;
 }
 function after() {
+  if (S.done) { const b = document.querySelector('#t-done button'); if (b && b.focus) b.focus(); return; }
   if (!S.scroll) return; S.scroll = false;
   const el = document.getElementById('t-log'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
 }
@@ -159,7 +171,7 @@ H.pages.time = { load, view, after, expectedFor };
 
 /* ---------- actions ---------- */
 function select(p) {
-  S.scroll = true;
+  S.scroll = true; S.open = true;
   if (p !== S.period && S.dirty && hasVals()) S.confirm = { kind: 'period', to: p }; else if (p !== S.period) pick(p);
   H.render();
 }
@@ -171,8 +183,8 @@ async function save() {
   S.saving = true;
   const { error } = await sb.rpc('save_time', { p_period: S.period, p_unit: S.unit, p_entries: entries });
   S.saving = false; if (error) return fail('Could not save your time', error);
-  const saved = S.period; toast('Time saved'); await H.reloadAll();
-  pick(unlogged().find(p => p !== saved) || saved); S.scroll = false; H.render();
+  const saved = S.period; await H.reloadAll();
+  pick(saved); S.open = false; S.done = { saved, next: unlogged().find(p => p !== saved) || null }; S.scroll = false; H.render();
 }
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t || !/^t-/.test(t.dataset.act) || !H.me) return; const a = t.dataset.act, v = t.dataset.v;
@@ -188,10 +200,16 @@ document.addEventListener('click', async e => {
     S.vals = {}; for (const x of entriesOf(prev.period_start)) S.vals[keyOf(x)] = String(+x.value); S.dirty = true; S.confirm = null; H.render();
   }
   else if (a === 't-save') await save();
+  else if (a === 't-close') { S.open = false; pick(S.period); S.confirm = null; H.render(); }
+  else if (a === 't-done-next') { const to = S.done.next; S.done = null; S.scroll = true; pick(to); H.render(); }
+  else if (a === 't-done-home') { S.done = null; H.go('home'); }
+  else if (a === 't-done-close') { S.done = null; H.render(); }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.done && H.me) { S.done = null; H.render(); } });
 document.addEventListener('change', e => {
   const t = e.target; if (t.dataset.tPer === undefined || !H.me) return;
   const to = t.value; if (to === S.period) return;
+  S.open = true;
   if (S.dirty && hasVals()) { t.value = S.period; S.confirm = { kind: 'period', to }; H.render(); } else { pick(to); H.render(); }
 });
 document.addEventListener('input', e => {

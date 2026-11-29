@@ -38,4 +38,11 @@ check('two logs: one period to log, not late', /Periods to log<\/span><b>1</.tes
 check('two logs: history and past periods', /Where my time went/.test(html) && /Past periods/.test(html) && /title="Alpha: 48 h"/.test(html) && /78 h of 88 h/.test(html));
 check('two logs: selection stays on Nov 1-15, now logged (not reloaded)', /<option value="2026-11-01" selected>Nov 1–15, 2026 · logged/.test(html));
 check('two logs: last period column shows 60%', /60%/.test(html));
+// up to date: every closed period is logged, so the form is replaced by one line
+logs.push({ person_id: 'm', period_start: '2026-12-01', unit: 'percent', expected_hours: 88, updated_at: '2026-12-16T10:00:00Z' });
+await pg.load(); html = pg.view();
+const upToDate = /Periods to log<\/span><b>0</.test(html);
+check('up to date: no form, no project list, no Save button', !upToDate || (/<b>You are up to date\.<\/b>/.test(html) && !/data-t-in=|data-act="t-save"|id="t-period"/.test(html)));
+check('up to date: points to Edit under Past periods, which is still shown', !upToDate || (/use Edit under Past periods/.test(html) && /Past periods/.test(html) && /data-act="t-edit"/.test(html)));
+check('up to date state was reached in this test', upToDate);
 process.exit(fails ? 1 : 0);
