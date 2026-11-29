@@ -1,7 +1,7 @@
 // Settings: the percentages behind every calculation. Admin only (the database enforces it).
 const H = window.Hub, { sb, $, esc, toast, fail } = H;
 H.settings = {};
-let measured = null;
+let measured = null, lastRun = null;
 const FIELDS = [
   ['default_indirect_pct', 'Indirect charged to the client', 'Added to the price of a new quote, on staff time at client rates, pro forecasters and marked-up costs. Can be changed on each quote.'],
   ['overhead_staff_pct', 'Overhead on staff cost', 'Counted as a cost in the margin: this share of what staff hours cost us. Covers time not spent on projects, management, tools and other general costs.'],
@@ -12,7 +12,21 @@ async function load() {
   const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
   H.settings = {}; for (const r of data) H.settings[r.key] = typeof r.value === 'string' && isNaN(+r.value) ? r.value : +r.value;
   measured = null;
-  if (H.isAdmin()) { const m = await sb.rpc('overhead_measured'); measured = m.error ? { failed: true } : m.data; }
+  if (H.isAdmin()) { const m = await sb.rpc('overhead_measured'); measured = m.error ? { failed: true } : m.data;
+    const lr = await sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1); lastRun = lr.error || !lr.data ? null : lr.data[0] || null; }
+}
+/* ---------- Slack reminders: off until an admin turns them on, with a one-person trial first ---------- */
+function remindersPanel() {
+  const on = !!H.settings.time_reminders_on, test = typeof H.settings.time_reminders_test_email === 'string' ? H.settings.time_reminders_test_email : '', every = +H.settings.time_remind_every_days || 3;
+  const probs = lastRun && Array.isArray(lastRun.problems) ? lastRun.problems : [];
+  const state = test ? 'Trial: only ' + esc(test) + ' gets reminders' : on ? 'On for everyone' : 'Off';
+  return `<div class="panel"><div class="hd"><h2>Slack reminders</h2><span class="note">${state}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
+    <label class="f">Reminders<select data-rem="time_reminders_on"><option value="false" ${on ? '' : 'selected'}>Off</option><option value="true" ${on ? 'selected' : ''}>On for everyone</option></select></label>
+    <label class="f wide">Try on one person first (their email)<input type="email" data-rem="time_reminders_test_email" value="${esc(test)}" placeholder="name@metaculus.com"></label>
+    <label class="f">Repeat a late reminder every (days)<input type="number" min="1" step="1" data-rem="time_remind_every_days" value="${every}"></label></div>
+    <p class="note" style="margin:0">Direct messages from the Metaculus Hub app in Slack, checked on weekdays at 15:00 UTC. A person gets one message when a half-month closes and they have not logged it, and a reminder once it is late, repeated until it is logged. While a trial email is filled in, only that person gets messages, whatever the switch says. Clear it to use the switch.</p>
+    <div class="row"><button data-act="rem-test">Send me a test message</button><span class="note">Sends one Slack message to you only, to check the connection</span></div>
+    <p class="note" style="margin:0">${lastRun ? 'Last run or test: ' + new Date(lastRun.ran_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ', ' + (+lastRun.sent) + ' sent' + (probs.length ? '. Problems: ' + probs.map(x => esc((x.name ? x.name + ': ' : '') + (x.problem || ''))).join('; ') : '') : 'Nothing has been sent yet.'}</p></div></div>`;
 }
 /* ---------- measured overhead: what the time logs say, next to the rate in use ---------- */
 const KINDS = [['client', 'Client projects'], ['internal', 'Internal projects'], ['general', 'General work'], ['time_off', 'Time off']];
@@ -37,6 +51,7 @@ const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind 
   <div class="panel"><div class="hd"><h2>Pricing and margin</h2></div><div class="scroll"><table><thead><tr><th>Setting</th><th class="n">Percent</th><th>What it does</th></tr></thead><tbody>
   ${FIELDS.map(([k, l, d]) => `<tr><td><b>${l}</b></td><td class="n"><input type="number" min="0" step="1" data-set="${k}" value="${Math.round((H.settings[k] ?? 0) * 1000) / 10}" aria-label="${esc(l)}" style="width:90px"></td><td class="wrapc">${d}</td></tr>`).join('')}</tbody></table></div>
   <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Changes save when you leave the field. New rates apply to open quotes the next time they are saved, and to projects won from then on. Projects already signed keep the overhead rates they were won with, and completed projects are never recalculated.</p></div></div>
+  ${remindersPanel()}
   ${measuredPanel()}
   <div class="panel"><div class="hd"><h2>How the margin is worked out</h2></div><div class="bd"><dl class="kv">
     <dt>Price</dt><dd>Staff time at client rates + pro forecasters + other costs + indirect + pass-through, then the pricing adjustment</dd>
@@ -45,7 +60,19 @@ const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind 
     <dt>Actual overhead</dt><dd>The same two overhead rates, on actual costs</dd></dl></div></div>`;
 H.pages.settings = { load, view };
 document.addEventListener('change', async e => {
-  const t = e.target, k = t.dataset.set; if (!k) return;
+  const t = e.target, rk = t.dataset.rem;
+  if (rk) {
+    const v = rk === 'time_reminders_on' ? t.value === 'true' : rk === 'time_reminders_test_email' ? t.value.trim().toLowerCase() : Math.max(1, Math.round(+t.value || 3));
+    if (rk === 'time_reminders_on' && v && !H.settings.time_reminders_test_email && !confirm('Turn reminders on for everyone? From the next weekday run, each person who has not logged a closed half-month gets a Slack message.')) { H.render(); return; }
+    const { error } = await sb.from('settings').upsert({ key: rk, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
+    toast('Saved'); await H.reloadAll(); H.render(); return;
+  }
+  const k = t.dataset.set; if (!k) return;
   const v = Math.max(0, +t.value || 0) / 100, { error } = await sb.from('settings').upsert({ key: k, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
   H.settings[k] = v; toast('Saved'); await H.reloadAll(); H.render();
+});
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-act="rem-test"]'); if (!t) return;
+  t.disabled = true; const { error } = await sb.rpc('send_test_reminder'); if (error) { t.disabled = false; return fail('Could not send the test', error); }
+  toast('Test requested. Check Slack in a few seconds'); setTimeout(async () => { await H.reloadAll(); H.render(); }, 6000);
 });
