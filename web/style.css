@@ -38,6 +38,8 @@ body{background:var(--bg);color:var(--body);font-family:var(--font);font-size:14
 .wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
 /* ---------- header: groups on the dark bar, the pages of the current group on the row below ---------- */
+/* the bar and its second row stay in view while the page scrolls (not on phones, where they would take too much room) */
+@media (min-width:701px){ .chrome{position:sticky;top:0;z-index:5} }
 header.top{background:var(--nav-bg);color:var(--nav-fg)}
 .top .wrap{display:flex;flex-wrap:wrap;align-items:stretch;gap:0 22px;min-height:48px}
 .brand{font-weight:700;font-size:15px;letter-spacing:-.01em;display:flex;align-items:center}
@@ -156,7 +158,7 @@ label.f input,label.f select,label.f textarea{font-size:14px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
 .stack{display:flex;flex-direction:column;gap:20px;min-width:0}
-.sum{position:sticky;top:12px}
+.sum{position:sticky;top:112px}
 dl.kv{margin:0;display:grid;grid-template-columns:1fr auto;gap:7px 12px}
 dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
 dl.kv .big{font-size:22px;font-weight:700;letter-spacing:-.02em}
@@ -188,6 +190,8 @@ dl.kv .cap-h{grid-column:1/-1;font-size:11px;letter-spacing:.04em;text-transform
 .l1 b,.l2 b,.l3 b,.l1 small,.l2 small,.l3 small{color:inherit}
 .cap.hasbid{box-shadow:inset 0 0 0 2px var(--accent)}
 .hc{padding:5px 3px}
+.hc b{display:block;padding:5px 0;color:var(--ink);font-weight:600}
+.hc input::placeholder{color:var(--muted)}
 .hc input{width:58px;padding:4px 5px}
 table.hrs td:first-child{min-width:310px}
 table.hrs tr::after{content:"";display:table-cell;width:100%;border-bottom:1px solid var(--line)} table.hrs thead tr::after{background:var(--th);border-bottom-color:var(--line2)} table.hrs tr:last-child::after{border-bottom:0} table.hrs tr.total::after{background:var(--sunk);border-top:2px solid var(--line2)}

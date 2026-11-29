@@ -47,11 +47,13 @@ async function loadDetail(id) {
     sb.from('actual_costs').select('*').eq('project_id', id).order('cost_date'),
     M() ? sb.from('project_money').select('*').eq('project_id', id).maybeSingle() : { data: {} },
     sb.from('actual_hours').select('*').eq('project_id', id),
-    sb.from('staff_lines').select('person_id, staff_line_periods(period_start,hours)').eq('version_id', s.current_version)]);
-  const ah = hx[0], sl = hx[1];
+    sb.from('staff_lines').select('person_id, staff_line_periods(period_start,hours)').eq('version_id', s.current_version),
+    sb.rpc('project_hours', { p_project: id })]);
+  const ah = hx[0], sl = hx[1], ph = hx[2] || {};
+  if (ph.error) fail('Could not load the logged hours', ph.error);
   for (const r of [pl, cl, ac, mo, ah, sl]) if (r.error) { fail('Could not load the project', r.error); break; }
   const plan = {}; for (const l of sl.data || []) if (l.person_id) for (const x of l.staff_line_periods) { plan[l.person_id] = plan[l.person_id] || {}; plan[l.person_id][x.period_start] = (plan[l.person_id][x.period_start] || 0) + +x.hours; }
-  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, hours: ah.data || [], plan, extra: keep || [], typed: {} };
+  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, hours: ah.data || [], ph: (Array.isArray(ph.data) ? ph.data : []).filter(x => x && x.source), plan, extra: keep || [], typed: {} };
 }
 async function refresh(id) { await H.reloadAll(); if (id) await loadDetail(id); H.render(); }
 
@@ -113,7 +115,7 @@ function viewProject(id) {
     <div class="stat"><span>Budget at cost</span><b>${money(st ? base.own : s.own)}</b><small>${hrs(s.hours)} planned</small></div>
     <div class="stat"><span>Spent to date</span><b>${st ? money(a.own) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
     <div class="stat"><span>Forecast at completion</span><b>${money(f.own)}</b><small>${st ? (s.over >= 0 ? '+' : '−') + pct(Math.abs(s.over)) + ' against the original budget' : 'at today’s cost rates'}</small></div>
-    <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${s.hours_assumed ? 'assumed to plan' : 'from time sheets'}</small></div>` : `
+    <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${s.hours_assumed ? 'assumed to plan' : +s.hours_estimated ? 'includes ' + hrs(s.hours_estimated) + ' estimated' : 'from time logs'}</small></div>` : `
     <div class="stat"><span>${s.contracted ? 'Signed price' : 'Quoted price'}</span><b>${money(price)}</b><small>${st ? 'of which pass-through ' + money(s.pass.budget) : 'suggested ' + money(s.suggested)}</small></div>
     <div class="stat"><span>Budget at client rates</span><b>${money(s.budget)}</b><small>${hrs(s.hours)} of staff time</small></div>
     <div class="stat"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
@@ -162,7 +164,7 @@ function viewProject(id) {
   <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
     <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
-  <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time sheets'}</span></div><div class="scroll"><table>
+  <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time logs'}</span></div><div class="scroll"><table>
     <thead><tr><th>Person</th><th>Role</th><th>Spread</th>${hasCR ? '<th class="n">Client rate</th>' : ''}${hasCost ? '<th class="n">Cost rate today</th>' : ''}<th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Still planned</th><th class="n">Forecast</th>' : ''}</tr></thead>
     <tbody>${team || '<tr><td colspan="9" class="mut">No one on this project yet.</td></tr>'}<tr class="total"><td colspan="${3 + (hasCR ? 1 : 0) + (hasCost ? 1 : 0)}">Total</td><td class="n">${hrs(s.hours)}</td>${st ? `<td class="n">${hrs(s.actual_hours)}</td><td></td><td class="n">${hrs(s.remaining_hours)}</td><td class="n">${hrs(+s.actual_hours + +s.remaining_hours)}</td>` : ''}</tr></tbody></table></div></div>
   ${det.pro.length || det.costs.length ? `<div class="panel"><div class="hd"><h2>Pro forecasters and other costs</h2><span class="note">Budgeted lines</span></div><div class="scroll"><table>
@@ -182,18 +184,22 @@ function hoursPanel(p, s) {
   if (!H.seesAll() || !s.started) return '';
   const P = H.period, T = today(), last = p.stage === 'completed' || p.end_date < T ? p.end_date : T;
   let per = []; if (p.start_date <= last) for (let n = P.pi(p.start_date); n <= P.pi(last) && per.length < 72; n++) per.push(P.pOf(n));
-  for (const r of det.hours) if (!per.includes(r.period_start)) per.push(r.period_start); per.sort();
-  const ids = [...new Set([...s.lines.filter(l => l.person_id).map(l => l.person_id), ...det.hours.map(r => r.person_id), ...det.extra])];
+  for (const r of [...det.hours, ...det.ph]) if (!per.includes(r.period_start)) per.push(r.period_start); per.sort();
+  const ids = [...new Set([...s.lines.filter(l => l.person_id).map(l => l.person_id), ...det.hours.map(r => r.person_id), ...det.ph.map(r => r.person_id), ...det.extra])];
   const got = (pid, d) => { const k = pid + '|' + d; if (k in det.typed) return det.typed[k]; const r = det.hours.find(x => x.person_id === pid && x.period_start === d); return r ? String(r1(+r.hours)) : ''; };
+  const src = (pid, d, k) => det.ph.find(x => x.person_id === pid && x.period_start === d && x.source === k);
+  const eff = (pid, d) => { const l = src(pid, d, 'log'); if (l) return +l.hours; const g = got(pid, d); if (g !== '') return +g || 0; const e = src(pid, d, 'estimate'); return e ? +e.hours : 0; };
+  const estH = sum(det.ph.filter(x => x.source === 'estimate'), x => +x.hours), anyLog = det.ph.some(x => x.source === 'log');
   const others = H.db.people.filter(x => !ids.includes(x.id));
-  return `<div class="panel" id="hours-panel"><div class="hd"><h2>Hours worked</h2><span class="note">${det.hours.length ? 'Entered hours are used for actual cost' : 'Nothing entered yet, so past half-months count as run to plan'}</span></div>
+  return `<div class="panel" id="hours-panel"><div class="hd"><h2>Hours worked</h2><span class="note">${anyLog ? 'Hours come from each person’s time log' + (estH ? '. ' + hrs(estH) + ' estimated for half-months not logged yet' : '') : det.hours.length ? 'Entered hours are used for actual cost' : 'Nothing logged yet, so past half-months count as run to plan'}</span></div>
     ${!per.length ? '<div class="bd"><p class="note">The project has not started yet.</p></div>' : `<div class="scroll"><table class="hrs stick"><thead><tr><th>Person</th><th class="n">Total</th>${per.map(P.phead).join('')}</tr></thead><tbody>
-    ${ids.map(pid => { const pl = det.plan[pid] || {}, tot = sum(per, d => +got(pid, d) || 0);
-      return `<tr><td><b>${esc(pname(pid))}</b></td><td class="n">${hrs(tot)}</td>${per.map(d => `<td class="hc"><input type="number" min="0" step="0.5" data-ah data-p="${pid}" data-s="${d}" value="${esc(got(pid, d))}" aria-label="Hours worked by ${esc(pname(pid))} from ${d}"><small>${pl[d] ? 'plan ' + r1(pl[d]) : ''}</small></td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${per.length + 2}" class="mut">No people on this project yet.</td></tr>`}
+    ${ids.map(pid => { const pl = det.plan[pid] || {}, tot = sum(per, d => eff(pid, d));
+      return `<tr><td><b>${esc(pname(pid))}</b></td><td class="n">${hrs(tot)}</td>${per.map(d => { const l = src(pid, d, 'log'), e = src(pid, d, 'estimate'); return l ? `<td class="hc"><b>${r1(+l.hours)}</b><small>logged</small></td>`
+        : `<td class="hc"><input type="number" min="0" step="0.5" data-ah data-p="${pid}" data-s="${d}" value="${esc(got(pid, d))}" placeholder="${e ? r1(+e.hours) : ''}" aria-label="Hours worked by ${esc(pname(pid))} from ${d}"><small>${e && got(pid, d) === '' ? 'estimated' : pl[d] ? 'plan ' + r1(pl[d]) : ''}</small></td>`; }).join('')}</tr>`; }).join('') || `<tr><td colspan="${per.length + 2}" class="mut">No people on this project yet.</td></tr>`}
     </tbody></table></div>
     <div class="bd row" style="border-top:1px solid var(--line)"><button class="primary" data-act="p-hours" data-v="${p.id}">Save hours</button>
       <select id="ah-add" aria-label="Add a person"><option value="">Add a person who is not in the budget…</option>${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
-      <span class="note">Type the hours each person worked in each half-month. Leave a cell empty when there is nothing to enter; clear a cell to remove what was entered. Once anything is saved, empty past half-months count as zero. Cost is worked out from each person’s cost rate in that period.</span></div>`}</div>`;
+      <span class="note">Hours marked “logged” come from the person’s time log and are changed there. Where someone has not logged a closed half-month, the Hub estimates it from their previous log and shows it in grey; type a number to replace the estimate. Empty cells count as zero. Cost uses each person’s cost rate in that period.</span></div>`}</div>`;
 }
 const keepTyped = () => { document.querySelectorAll('[data-ah]').forEach(i => { det.typed[i.dataset.p + '|' + i.dataset.s] = i.value; }); };
 async function saveHours(id) {
