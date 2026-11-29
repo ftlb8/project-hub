@@ -244,3 +244,9 @@ td.g b{font-weight:600}
 .tt-detail .scroll{border:1px solid var(--line);border-radius:10px;overflow:clip;overflow-x:auto;background:var(--surface)}
 .tt-detail .stack{max-width:760px}
 @media (max-width:700px){ .tt-detail .stack{max-width:none} .tt-detail>td{padding:10px} .tt-in{position:sticky;left:0;width:calc(100vw - 66px)} .tt-detail .name small{display:none} .tt-detail input[type=number]{width:72px!important} }
+
+/* Reports */
+.t-ctl>button{height:36px;padding-block:0}
+.t-ctl>.r-dl{margin-left:auto}
+button:disabled{opacity:.5;cursor:default}
+@media (max-width:700px){ .t-ctl>.r-dl{margin-left:0} }

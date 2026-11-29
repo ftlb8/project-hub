@@ -1,6 +1,7 @@
 // Settings: the percentages behind every calculation. Admin only (the database enforces it).
 const H = window.Hub, { sb, $, esc, toast, fail } = H;
 H.settings = {};
+let measured = null;
 const FIELDS = [
   ['default_indirect_pct', 'Indirect charged to the client', 'Added to the price of a new quote, on staff time at client rates, pro forecasters and marked-up costs. Can be changed on each quote.'],
   ['overhead_staff_pct', 'Overhead on staff cost', 'Counted as a cost in the margin: this share of what staff hours cost us. Covers time not spent on projects, management, tools and other general costs.'],
@@ -10,11 +11,33 @@ const FIELDS = [
 async function load() {
   const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
   H.settings = {}; for (const r of data) H.settings[r.key] = typeof r.value === 'string' && isNaN(+r.value) ? r.value : +r.value;
+  measured = null;
+  if (H.isAdmin()) { const m = await sb.rpc('overhead_measured'); measured = m.error ? { failed: true } : m.data; }
+}
+/* ---------- measured overhead: what the time logs say, next to the rate in use ---------- */
+const KINDS = [['client', 'Client projects'], ['internal', 'Internal projects'], ['general', 'General work'], ['time_off', 'Time off']];
+const h1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US') + ' h';
+function measuredPanel() {
+  const head = '<div class="panel"><div class="hd"><h2>Measured overhead from time logs</h2><span class="note">For comparison only. Nothing changes automatically</span></div>';
+  if (!measured || measured.failed) return head + `<div class="bd"><p class="note" style="margin:0">${measured ? 'Could not load the time logs.' : 'Not available.'}</p></div></div>`;
+  const g = measured.groups || {}, c = k => +(g[k] || {}).cost || 0, hh = k => +(g[k] || {}).hours || 0;
+  if (!+measured.logs) return head + '<div class="bd"><p class="note" style="margin:0">No time has been logged yet. Once people log their half-months, this shows how much staff cost goes to work that is not on a project.</p></div></div>';
+  const tot = KINDS.reduce((a, [k]) => a + c(k), 0), totH = KINDS.reduce((a, [k]) => a + hh(k), 0), proj = c('client') + c('internal'), non = c('general') + c('time_off');
+  const rate = proj > 0 ? non / proj : null, set = +H.settings.overhead_staff_pct || 0, p1 = v => H.pct(v);
+  return head + `<div class="scroll"><table><thead><tr><th>Kind of work</th><th class="n">Hours</th><th class="n">Staff cost</th><th class="n">Share of cost</th></tr></thead><tbody>
+    ${KINDS.map(([k, l]) => `<tr><td>${l}</td><td class="n">${hh(k) ? h1(hh(k)) : '–'}</td><td class="n">${c(k) ? H.money(c(k)) : '–'}</td><td class="n">${tot && c(k) ? p1(c(k) / tot) : '–'}</td></tr>`).join('')}
+    <tr class="total"><td>Total logged</td><td class="n">${h1(totH)}</td><td class="n">${H.money(tot)}</td><td class="n">${tot ? '100%' : '–'}</td></tr></tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><dl class="kv">
+      <dt>Time not on projects, as a share of project staff cost</dt><dd><b>${rate == null ? 'No project time logged yet' : p1(rate)}</b></dd>
+      ${rate == null ? '' : `<dt>of which general work</dt><dd>${p1(c('general') / proj)}</dd><dt>of which time off</dt><dd>${p1(c('time_off') / proj)}</dd>`}
+      <dt>Overhead on staff cost, the rate in use</dt><dd>${p1(set)}</dd></dl>
+      <p class="note" style="margin:12px 0 0">From ${+measured.logs} time log${+measured.logs === 1 ? '' : 's'} by ${+measured.people} ${+measured.people === 1 ? 'person' : 'people'}, half-months starting ${H.dlabel(measured.from)} to ${H.dlabel(measured.to)}. Logged time only, at each person’s cost rate. This measures time alone: the rate in use also has to cover tools, management and other general costs, so expect it to sit above the measured figure.</p></div></div>`;
 }
 const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind every calculation. Admin only.</p></div>
   <div class="panel"><div class="hd"><h2>Pricing and margin</h2></div><div class="scroll"><table><thead><tr><th>Setting</th><th class="n">Percent</th><th>What it does</th></tr></thead><tbody>
   ${FIELDS.map(([k, l, d]) => `<tr><td><b>${l}</b></td><td class="n"><input type="number" min="0" step="1" data-set="${k}" value="${Math.round((H.settings[k] ?? 0) * 1000) / 10}" aria-label="${esc(l)}" style="width:90px"></td><td class="wrapc">${d}</td></tr>`).join('')}</tbody></table></div>
   <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Changes save when you leave the field. New rates apply to open quotes the next time they are saved, and to projects won from then on. Projects already signed keep the overhead rates they were won with, and completed projects are never recalculated.</p></div></div>
+  ${measuredPanel()}
   <div class="panel"><div class="hd"><h2>How the margin is worked out</h2></div><div class="bd"><dl class="kv">
     <dt>Price</dt><dd>Staff time at client rates + pro forecasters + other costs + indirect + pass-through, then the pricing adjustment</dd>
     <dt>Our cost</dt><dd>Staff hours at cost rates + pro forecasters + other costs + overhead + pass-through</dd>
