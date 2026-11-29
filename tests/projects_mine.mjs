@@ -24,7 +24,7 @@ const click = async v => { const t = { tagName: 'BUTTON', dataset: { act: 'p-fil
 for (const who of people) { me = who; await pg.projects.load(); pg.projects.view(); }
 
 me = people[0]; await pg.projects.load(); let h = pg.projects.view();
-check('chips: Mine is right after All open, before Quotes', JSON.stringify(chips(h).map(c => c[2])) === JSON.stringify(['All open', 'Mine', 'Quotes', 'Active', 'Completed', 'Lost', 'Internal']));
+check('chips: Mine is right after All open, before Quotes', JSON.stringify(chips(h).map(c => c[2])) === JSON.stringify(['All open', 'Mine', 'Quotes', 'Active', 'Completed', 'Lost']));
 check('default filter is All open (Mine not pressed)', chips(h).find(c => c[0] === 'all')[1] === 'true' && chips(h).find(c => c[0] === 'mine')[1] === 'false');
 check('All open lists the six open projects, including ones only owned by someone else', JSON.stringify(names(h)) === JSON.stringify(['p1', 'p2', 'p5', 'p6', 'p8', 'p9']));
 await click('mine'); h = pg.projects.view();
@@ -39,6 +39,22 @@ me = people[2]; await pg.projects.load(); h = pg.projects.view();
 check('coordinator Mine: only the one project they coordinate (Bea owns nothing)', JSON.stringify(names(h)) === JSON.stringify(['p5']));
 me = people[3]; await pg.projects.load(); h = pg.projects.view();
 check('coordinator of a different project sees theirs, not Bea\'s', JSON.stringify(names(h)) === JSON.stringify(['p8']));
+// kind of project: its own group of chips, client work listed before internal, each under a band when both show
+const kinds = h => [...h.matchAll(/<button data-act="p-kind" data-v="(\w+)" aria-pressed="(true|false)">([^<]+)</g)].map(m => [m[1], m[2], m[3]]);
+const kclick = async v => { const t = { tagName: 'BUTTON', dataset: { act: 'p-kind', v } }; for (const f of listeners.click) await f({ target: { closest: () => t } }); };
+me = people[0]; await pg.projects.load(); await click('all'); h = pg.projects.view();
+const bands = h => [...h.matchAll(/<tr class="grp"><td colspan="\d">([^<]*)</g)].map(m => m[1]);
+check('kind chips: All kinds (pressed), Client, Internal, Products', JSON.stringify(kinds(h)) === JSON.stringify([['all', 'true', 'All kinds'], ['client', 'false', 'Client'], ['internal', 'false', 'Internal'], ['product', 'false', 'Products']]));
+check('all kinds: client projects first under their band, internal last under its band', JSON.stringify(bands(h)) === JSON.stringify(['Client projects', 'Internal projects']) && names(h).at(-1) === 'p9' && h.indexOf('Internal projects') > h.indexOf('data-v="p8"'));
+await kclick('internal'); h = pg.projects.view();
+check('Internal: only the internal project, no bands', JSON.stringify(names(h)) === JSON.stringify(['p9']) && !bands(h).length && kinds(h).find(c => c[0] === 'internal')[1] === 'true');
+await kclick('client'); h = pg.projects.view();
+check('Client: internal one left out, no bands', JSON.stringify(names(h)) === JSON.stringify(['p1', 'p2', 'p5', 'p6', 'p8']) && !bands(h).length);
+await kclick('product'); h = pg.projects.view();
+check('Products with none marked: says nothing matches', !names(h).length && /No projects match these filters\./.test(h));
+projects.find(p => p.id === 'p2').is_product = true; projects.find(p => p.id === 'p9').is_product = true; h = pg.projects.view();
+check('Products: marked ones of either kind, client first, each with a Product pill', JSON.stringify(names(h)) === JSON.stringify(['p2', 'p9']) && (h.match(/<span class="pill">Product<\/span>/g) || []).length === 2 && bands(h).length === 2);
+await kclick('all'); h = pg.projects.view();
 // the Home link sets the filter before it navigates
 await click('all'); Hub.proj.setFilter('mine'); me = people[2]; await pg.projects.load(); h = pg.projects.view();
 check('Hub.proj.setFilter("mine") (used by Home\'s link) selects Mine', chips(h).find(c => c[0] === 'mine')[1] === 'true' && names(h).length === 1);

@@ -5,7 +5,7 @@ const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 // A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
 const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 
-let ov = {}, pays = [], det = { id: null }, filter = 'all', busy = false;
+let ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
@@ -70,8 +70,13 @@ function viewList() {
   const won = cl.filter(r => r.s.started), owed = sum(won, r => r.y.inv - r.y.paid);
   const due = []; won.forEach(r => pays.filter(x => x.project_id === r.p.id && x.status !== 'paid').forEach(x => due.push({ p: r.p, x }))); due.sort((a, b) => (a.x.due_date || '').localeCompare(b.x.due_date || ''));
   const open = r => r.p.stage === 'quote' || r.p.stage === 'active', mine = r => open(r) && (r.p.owner_id === H.me.id || D().coords.some(c => c.project_id === r.p.id && c.person_id === H.me.id));
-  const shown = rows.filter(r => filter === 'all' ? open(r) : filter === 'mine' ? mine(r) : filter === 'internal' ? r.s.internal : r.p.stage === filter);
-  const chips = [['all', 'All open'], ['mine', 'Mine'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost'], ['internal', 'Internal']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
+  const isKind = r => kind === 'all' || (kind === 'product' ? !!r.p.is_product : kind === 'internal' ? !!r.s.internal : !r.s.internal);
+  const shown = rows.filter(r => (filter === 'all' ? open(r) : filter === 'mine' ? mine(r) : r.p.stage === filter) && isKind(r))
+    .map((r, i) => ({ r, i })).sort((a, b) => (a.r.s.internal ? 1 : 0) - (b.r.s.internal ? 1 : 0) || a.i - b.i).map(x => x.r); // client work first, internal after, otherwise the list's own order
+  const split = shown.some(r => r.s.internal) && shown.some(r => !r.s.internal); // both kinds on screen: label each group on a band
+  const cols = m ? 8 : 5, band = t => `<tr class="grp"><td colspan="${cols}">${t}</td></tr>`;
+  const chips = [['all', 'All open'], ['mine', 'Mine'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
+  const kinds = [['all', 'All kinds'], ['client', 'Client'], ['internal', 'Internal'], ['product', 'Products']].map(([k, l]) => `<button data-act="p-kind" data-v="${k}" aria-pressed="${kind === k}">${l}</button>`).join('');
   return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? 'Every quote and project, from first price to final margin.' : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>
     <button class="primary" data-act="q-new">Start a new quote</button></div>
   ${m ? `<div class="stats">
@@ -81,16 +86,16 @@ function viewList() {
     <div class="stat"><span>Invoiced, not yet paid</span><b>${money(owed)}</b><small>across signed projects</small></div>
     <div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast cost above budget</small></div></div>`
   : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast above budget</small></div></div>`}
-  <div class="panel"><div class="hd"><div class="row" style="gap:6px">${chips}</div></div><div class="scroll"><table>
+  <div class="panel"><div class="hd"><div class="row" style="gap:6px" role="group" aria-label="Stage">${chips}</div><div class="row" style="gap:6px" role="group" aria-label="Kind of project">${kinds}</div></div><div class="scroll"><table>
     <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Budget spent vs time elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
-    <tbody>${shown.map(({ p, s, y }) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
-      return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}</b><small>${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
+    <tbody>${shown.map(({ p, s, y }, i) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
+      return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
       <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
       ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td>` : ''}
       <td>${!s.started ? '<span class="mut">Not started</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
       ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? ` <span class="mut">(budget ${pct(bmg / price)})</span>` : '')}</td>
       <td class="n">${s.started && !s.internal && price ? pct(y.inv / price) : dash}</td>` : ''}
-      <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mut">No projects here yet. Start with a quote.</td></tr>`}</tbody></table></div></div>
+      <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="${cols}" class="mut">${kind === 'all' && filter === 'all' ? 'No projects here yet. Start with a quote.' : 'No projects match these filters.'}</td></tr>`}</tbody></table></div></div>
   <p class="note">The bar shows budget spent and the dark tick shows how much of the schedule has passed.${m ? ' Margins on quotes are budgeted, on active projects they are the forecast at completion, and on completed projects they are final.' : ''}</p>
   ${H.programmes ? H.programmes.panel() : ''}
   ${m ? `<div class="panel"><div class="hd"><h2>Invoices to raise and payments to collect</h2><span class="note">Signed projects, earliest first</span></div><div class="scroll"><table>
@@ -158,12 +163,13 @@ function viewProject(id) {
     ${det.actual.map(e => `<tr><td>${dlabel(e.cost_date)}</td><td>${esc(e.label)}</td><td>${tname[e.type]}</td><td class="n">${money(e.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing recorded yet.</td></tr>'}
     ${p.stage === 'active' ? `<tr><td>${dlabel(today())}</td><td><input id="act-l" placeholder="Description" aria-label="Description" style="width:100%"></td><td><select id="act-t" aria-label="Type">${Object.entries(tname).filter(([k]) => !int || k !== 'pass').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td class="n"><input id="act-a" type="number" min="0" step="100" placeholder="0" aria-label="Amount" style="width:110px"> <button class="sm" data-act="p-cost" data-v="${id}">Record</button></td></tr>` : ''}</tbody></table></div></div>` : '';
   return `<a class="back" href="#projects">← Projects</a>
-  <div class="row spread"><div><div class="row"><h1>${esc(p.name)}</h1><span class="pill ${pillCls(p)}">${stageName(p)}</span>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
+  <div class="row spread"><div><div class="row"><h1>${esc(p.name)}</h1><span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
     ${p.description ? `<p style="margin:8px 0 10px;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
     <p class="sub">${esc(int ? 'Internal project' : cname(p))} · ${dlabel(p.start_date)} to ${dlabel(p.end_date)} · Owner ${esc(pname(p.owner_id))}${coords.length ? ' · Coordinators ' + coords.map(esc).join(', ') : ''}</p>
     ${parent ? `<p class="sub" style="margin-top:6px">Follow-on of <a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a></p>` : ''}${kids.length ? `<p class="sub" style="margin-top:6px">Follow-on projects: ${kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')}</p>` : ''}
     ${H.seesAll() ? `<label class="f" style="max-width:320px;margin-top:8px">Part of programme<select id="p-prog" data-proj="${id}"><option value="">None</option>${(D().programmes || []).map(g => `<option value="${g.id}" ${p.programme_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>`
       : gname(p.programme_id) ? `<p class="sub" style="margin-top:6px">Part of <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></p>` : ''}
+    ${H.isAdmin() ? `<label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="p-product" data-proj="${id}" ${p.is_product ? 'checked' : ''}><span>This is also a product</span></label>` : ''}
     <p class="note logline">Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}</p></div>
     <div class="row" style="align-items:flex-end">${actions}</div></div>
   <div class="stats">${stats}</div>
@@ -232,6 +238,7 @@ document.addEventListener('click', async e => {
   if (t.tagName === 'TR' && e.target.closest('a,input,select,textarea,button,label')) return;
   const a = t.dataset.act, v = t.dataset.v, o = t.dataset.o;
   if (a === 'p-filter') { filter = v; H.render(); }
+  else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
   else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m)) H.go('quotes'); }
   else if (a === 'p-stage') {
@@ -271,6 +278,10 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target; if (t.id === 'ah-add' && t.value) { keepTyped(); det.extra.push(t.value); H.render(); return; }
+  if (t.id === 'p-product') {
+    const { error } = await sb.from('projects').update({ is_product: !!t.checked }).eq('id', t.dataset.proj); if (error) return fail('Could not save the product label', error);
+    toast(t.checked ? 'Marked as a product' : 'No longer marked as a product'); await refresh(t.dataset.proj); return;
+  }
   if (t.id === 'p-prog') {
     const { error } = await sb.from('projects').update({ programme_id: t.value || null }).eq('id', t.dataset.proj); if (error) return fail('Could not save the programme', error);
     toast(t.value ? 'Added to the programme' : 'Removed from the programme'); await refresh(t.dataset.proj); return;
