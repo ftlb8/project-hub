@@ -25,9 +25,10 @@ const allowed = () => !!H.me && H.seesAll();
 
 function startPeriod() {
   const ts = typeof H.settings.time_tracking_start === 'string' ? H.settings.time_tracking_start : '';
-  return pe().pOf(pe().pi(ts || H.today()));
+  const from = [ts, S.first].filter(Boolean).sort()[0]; // history brought over from the old tracker starts before the tracking start
+  return pe().pOf(pe().pi(from || H.today()));
 }
-function periodList() { // oldest first, from the tracking start to the current period
+function periodList() { // oldest first, from the earliest log or the tracking start to the current period
   const a = pe().pi(startPeriod()), b = pe().pi(curPeriod()), o = [];
   for (let n = a; n <= b; n++) o.push(pe().pOf(n));
   return o;
@@ -75,6 +76,8 @@ async function fetchRange() {
 }
 async function load() {
   if (!allowed()) return;
+  const q = sb.from('time_logs').select('period_start').order('period_start'), f = await (q.limit ? q.limit(1) : q);
+  S.first = !f.error && f.data && f.data.length ? f.data.map(x => x.period_start).sort()[0] : null;
   ensure(); await fetchRange();
 }
 

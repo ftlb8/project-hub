@@ -59,7 +59,7 @@ check('by project: group band spans all columns', /<tr class="grp"><td colspan="
 check('by project: table is sticky and in .scroll', /<div class="scroll"><table class="stick">/.test(html));
 
 await clickOn('rp-view', 'person'); html = pg.view(); t = rows(html);
-check('view switch re-rendered without a fetch', rendered === 1 && calls.length === 2 && /aria-pressed="true">By person/.test(html));
+check('view switch re-rendered without a fetch', rendered === 1 && calls.length === 3 && /aria-pressed="true">By person/.test(html));
 check('by person: header', t[0].cells.join('|') === 'Person|Client projects|Internal projects|General work|Time off|Total|On client projects|Periods logged');
 check('by person: sorted by name, person without data left out', t.slice(1, -1).map(r => r.cells[0]).join('|') === 'Ann Admin|Bea &quot;B&quot; Novak, Jr.|Chen Wu');
 check('by person: Ann row and 78% utilisation, 2 of 2', t[1].cells.join('|') === 'Ann Admin|70|10|10|–|90|78%|2 of 2');
