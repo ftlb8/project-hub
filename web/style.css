@@ -42,7 +42,10 @@ body{background:var(--bg);color:var(--body);font-family:var(--font);font-size:14
 @media (min-width:701px){ .chrome{position:sticky;top:0;z-index:5} }
 header.top{background:var(--nav-bg);color:var(--nav-fg)}
 .top .wrap{display:flex;flex-wrap:wrap;align-items:stretch;gap:0 22px;min-height:48px}
-.brand{font-weight:700;font-size:15px;letter-spacing:-.01em;display:flex;align-items:center}
+/* the wordmark: lowercase, heavy and tight, with "tic" in the accent */
+.brand{font-weight:800;font-size:21px;letter-spacing:-.045em;line-height:1;display:flex;align-items:center;color:var(--nav-fg);text-decoration:none}
+.brand b{font-weight:800;color:var(--nav-accent)}
+.brand.big{font-size:44px;justify-content:center;color:var(--ink)} .brand.big b{color:var(--accent)}
 nav{display:flex;flex-wrap:wrap;gap:0 2px}
 nav a{display:flex;align-items:center;min-height:48px;padding:0 12px;color:var(--nav-mut);text-decoration:none;font-weight:500}
 nav a:hover{color:var(--nav-fg)}
@@ -255,3 +258,15 @@ button:disabled{opacity:.5;cursor:default}
 .name small a{display:inline}
 @media (max-width:700px){ .pg-fields{grid-template-columns:minmax(0,1fr)} }
 .pg-add{display:flex;gap:8px;align-items:center;flex:1 1 300px;justify-content:flex-end} .pg-add input{flex:1 1 140px;max-width:260px;height:35px;padding-block:0} .pg-add button{height:35px;padding-block:0}
+
+/* Home */
+.h-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.h-list a{color:inherit;font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.h-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.h-lines li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.h-per{min-width:150px;font-weight:600;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips a{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 15px;border-radius:999px;font-weight:600;font-size:13px;text-decoration:none;white-space:nowrap}
+.chips a:hover{border-color:var(--muted)}
+.h-proj td.name{white-space:normal}
+@media (max-width:700px){ .h-proj th,.h-proj td{padding:9px 10px} .h-proj th:first-child,.h-proj td:first-child{padding-left:15px} }

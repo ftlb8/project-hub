@@ -195,7 +195,13 @@ function view() {
     ${viewStats(rows, p)}${viewWho(rows, p)}${viewWent(p)}${viewCats()}`;
 }
 function after() {}
-H.pages.teamtime = { load, view, after };
+// Read by Home: how many people are late with a closed half-month, counted once each.
+const lateCount = () => {
+  if (!H.me || !H.seesAll()) return 0; const ids = new Set();
+  for (const p of periodList().filter(isClosed)) if (isLate(p)) for (const x of expectedPeople(p)) if (!logOf(x.id, p)) ids.add(x.id);
+  return ids.size;
+};
+H.pages.teamtime = { load, view, after, lateCount };
 
 /* ---------- actions ---------- */
 async function save() {

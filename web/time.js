@@ -198,3 +198,12 @@ document.addEventListener('input', e => {
   const t = e.target, k = t.dataset.tIn; if (k === undefined || !H.me) return;
   S.vals[k] = t.value; S.dirty = true; refresh();
 });
+// Read by Home: where the signed-in person stands with their own time log. No hours, only periods.
+H.pages.time.status = () => {
+  const l = periodList(); if (!l.length) return null;
+  const cur = curPeriod(), closed = l.filter(isClosed), last = closed[closed.length - 1] || null, c0 = pe().pi(cur), recent = new Set();
+  for (const e of T.entries) if (e.project_id && pe().pi(e.period_start) > c0 - 6) recent.add(e.project_id); // the last 6 half-months, this one included
+  const info = p => p && { period: p, label: plabel(p), logged: !!logOf(p), late: !logOf(p) && isClosed(p) && isLate(p), due: dueBy(p) };
+  const un = unlogged();
+  return { current: info(cur), last: info(last), toLog: un.map(info), late: un.filter(isLate).map(info), recentProjects: recent };
+};

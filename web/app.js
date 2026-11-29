@@ -1,4 +1,4 @@
-// Metaculus Hub: app shell, sign-in and the Team page.
+// Meticulous: app shell, sign-in and the Team page.
 // Access is enforced by the database. What this file hides is only for convenience.
 const sb = window.supabase.createClient(window.CONFIG.url, window.CONFIG.key);
 
@@ -56,7 +56,7 @@ async function loadTeam() {
 function viewSignIn(msg) {
   $('#nav').innerHTML = ''; $('#subnav').innerHTML = ''; $('#who').innerHTML = '';
   $('#app').innerHTML = `<div class="signin panel"><div class="bd stack" style="gap:14px">
-    <h1>Metaculus Hub</h1>
+    <div class="brand big" aria-label="Meticulous">me<b>tic</b>ulous</div>
     <p class="sub">Time, quotes, project budgets and capacity for Metaculus.</p>
     ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
     <div><button class="primary" data-act="signin">Sign in with Google</button></div>
@@ -66,7 +66,7 @@ function viewNoAccess() {
   $('#nav').innerHTML = ''; $('#subnav').innerHTML = '';
   $('#app').innerHTML = `<div class="signin panel"><div class="bd stack" style="gap:14px">
     <h1>No access yet</h1>
-    <p class="sub">You are signed in as ${esc(session.user.email)}, but this address has not been given access to the Metaculus Hub. Ask an admin to add you on the Team page.</p>
+    <p class="sub">You are signed in as ${esc(session.user.email)}, but this address has not been given access to Meticulous. Ask an admin to add you on the Team page.</p>
     <div><button data-act="signout">Sign out</button></div></div></div>`;
 }
 async function start() {
@@ -78,25 +78,26 @@ async function start() {
   me = rows && rows[0] && rows[0].access_level !== 'none' ? rows[0] : null;
   $('#who').innerHTML = `<span>${esc(me ? me.name : session.user.email)}${me ? ' · ' + LEVELS[me.access_level] : ''}</span><button class="sm" data-act="signout">Sign out</button>`;
   if (!me) { viewNoAccess(); return; }
-  if (location.hash.includes('access_token') || !location.hash) history.replaceState(null, '', location.pathname + '#time');
+  if (location.hash.includes('access_token') || !location.hash) history.replaceState(null, '', location.pathname + '#home');
   await loadTeam();
   for (const p of Object.values(Hub.pages)) if (p.load) await p.load();
   render();
 }
 
 /* ---------- shell ---------- */
-const GROUPS = [['MetaClock', [['time', 'My time'], ['teamtime', 'Team time'], ['reports', 'Reports']]], ['Projects', [['projects', 'Projects'], ['quotes', 'Quotes'], ['clients', 'Clients']]], ['Planning', [['schedule', 'Schedule'], ['capacity', 'Capacity']]], ['Admin', [['team', 'Team'], ['settings', 'Settings']]]];
+const GROUPS = [['Home', [['home', 'Home']]], ['Time', [['time', 'My time'], ['teamtime', 'Team time'], ['reports', 'Reports']]], ['Projects', [['projects', 'Projects'], ['quotes', 'Quotes'], ['clients', 'Clients']]], ['Planning', [['schedule', 'Schedule'], ['capacity', 'Capacity']]], ['Admin', [['team', 'Team'], ['settings', 'Settings']]]];
 const TABS = GROUPS.flatMap(g => g[1]);
 function render() {
   if (!me) return;
-  const h = (location.hash || '#time').slice(1);
+  let h = (location.hash || '#home').slice(1);
+  if (!TABS.some(t => t[0] === h) && !/^(project|client|programme)-/.test(h)) h = 'home'; // unknown or empty hash opens Home
   if (Hub.guard && Hub.guard(h)) return;
   const kind = /^(project|client|programme)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients', programme: 'projects' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => t[0] === 'team' || t[0] === 'settings' ? isAdmin() : t[0] === 'teamtime' || t[0] === 'reports' ? seesAll() : true);
   const ok = new Set(tabs.map(t => t[0]));
   const groups = GROUPS.map(([g, items]) => [g, items.filter(t => ok.has(t[0]))]).filter(g => g[1].length), curG = groups.find(g => g[1].some(t => t[0] === cur)) || groups[0];
-  // Two levels: the groups on the dark bar, the pages of the current group on the row below.
+  // Two levels: the groups on the dark bar, the pages of the current group on the row below (left empty, and so hidden, for a group with one page).
   $('#nav').innerHTML = groups.map(([g, its]) => `<a href="#${its[0][0]}" ${g === curG[0] ? 'aria-current="true"' : ''}>${g}</a>`).join('');
-  $('#subnav').innerHTML = curG[1].map(([k, l]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}</a>`).join('');
+  $('#subnav').innerHTML = curG[1].length < 2 ? '' : curG[1].map(([k, l]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}</a>`).join('');
   $('#app').innerHTML = h === 'team' ? (isAdmin() ? viewTeam() : notYours('The Team page holds salaries and rates, so only admins can open it.'))
     : h === 'settings' ? (isAdmin() ? (page ? page.view(h) : soon('Settings')) : notYours('Only admins can open Settings.'))
     : h === 'teamtime' ? (seesAll() ? (page ? page.view(h) : soon('Team time')) : notYours('Team time is open to admins and project admins.'))
@@ -216,4 +217,4 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; m
 const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { for (const p of Object.values(Hub.pages)) if (p.load) await p.load(); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
-import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
+import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });

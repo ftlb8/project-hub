@@ -22,7 +22,7 @@ function message(name: string, items: Item[]) {
   if (late.length === 1) lines.push("Your time log for *" + late[0].label + "* is late. It was due " + late[0].due_by + ".");
   if (late.length > 1) lines.push("Your time logs for these half-months are late:\n" + late.map((i) => "• *" + i.label + "* (was due " + i.due_by + ")").join("\n"));
   for (const i of open) lines.push("The half-month *" + i.label + "* has closed. Please log your time by " + i.due_by + ".");
-  lines.push("It takes a couple of minutes: <" + HUB_URL + "|open My time in Metaculus Hub>");
+  lines.push("It takes a couple of minutes: <" + HUB_URL + "|open My time in Meticulous>");
   return lines.join("\n");
 }
 
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
       if (!u.ok) note = "Not found in Slack by email (" + u.error + ")";
       else {
         const m = await slack("chat.postMessage", token, { channel: u.user.id, unfurl_links: "false",
-          text: "This is a test from Metaculus Hub. Reminders to log time will arrive like this, as a direct message. <" + HUB_URL + "|Open My time>" });
+          text: "This is a test from Meticulous. Reminders to log time will arrive like this, as a direct message. <" + HUB_URL + "|Open My time>" });
         if (!m.ok) note = "Slack refused the message (" + m.error + ")";
       }
     }
