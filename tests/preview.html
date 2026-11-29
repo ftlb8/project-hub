@@ -3,7 +3,7 @@
 <header class="top"><div class="wrap"><span class="brand">Metaculus Hub</span><nav id="nav"></nav><span class="who"><span>Sample Person · Admin</span><button class="sm">Sign out</button></span></div></header>
 <div class="subnav"><div class="wrap" id="subnav"></div></div>
 <main class="wrap" id="app"></main><div id="toast" hidden></div>
-<script type="module">
+<script type="module" src="../web/select.js"></script><script type="module">
 // Visual preview of the real page modules against made-up data. No database, no sign-in. Open with #time, #teamtime, #projects, #project-p1, #clients, #schedule, #capacity.
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], $=s=>document.querySelector(s);
 const pi=iso=>(+iso.slice(0,4))*24+(+iso.slice(5,7)-1)*2+(+iso.slice(8,10)>15?1:0), pOf=n=>{const y=Math.floor(n/24),r=n%24;return y+'-'+String(Math.floor(r/2)+1).padStart(2,'0')+'-'+(r%2?'16':'01')};
