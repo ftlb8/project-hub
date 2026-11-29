@@ -47,7 +47,7 @@ function panel(id, o) {
   const row = d => { const st = status(d), done = !!d.delivered_on;
     return `<tr><td class="name"><b>${esc(d.name)}</b>${d.note ? `<small title="${esc(d.note)}">${esc(d.note)}</small>` : ''}</td><td>${dlabel(d.due_date)}</td><td>${d.responsible_id ? esc(pname(d.responsible_id)) : dash}</td>
       <td><span class="pill ${st[0]}">${esc(st[1])}</span></td>${m ? `<td>${instCell(d)}</td>` : ''}<td>${link(d.link, 'Open') || dash}</td>
-      <td><div class="row" style="gap:6px;flex-wrap:nowrap">${done ? `<button class="sm" data-act="dl-undo" data-v="${d.id}">Undo</button>` : `<button class="sm" data-act="dl-done" data-v="${d.id}" data-o="panel">Mark delivered</button>`}<button class="sm" data-act="dl-edit" data-v="${d.id}">Edit</button><button class="sm" data-act="dl-del" data-v="${d.id}">Remove</button></div></td></tr>`
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap">${done ? `<button class="sm" data-act="dl-undo" data-v="${d.id}">Undo</button>` : `<button class="sm" data-act="dl-done" data-v="${d.id}" data-o="panel">Mark delivered</button>`}<button class="sm more" data-act="dl-more" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(d.name)}">&#8943;</button><div class="amenu" role="menu" hidden><button role="menuitem" data-act="dl-edit" data-v="${d.id}">Edit</button><button role="menuitem" data-act="dl-del" data-v="${d.id}">Remove</button></div></div></td></tr>`
       + (ui.link === d.id ? sub(`<span>Delivered. Add a link to it?</span><input id="dl-link" placeholder="Paste the link (optional)" aria-label="Link to the delivered work"><button class="sm" data-act="dl-linksave" data-v="${d.id}">Save link</button><button class="sm" data-act="dl-linkskip">Skip</button>`) : '')
       + (ui.del === d.id ? sub(`<span>Remove “${esc(d.name)}”?${m && tied(d).length ? ' The instalment tied to it goes back to its date.' : ''}</span><button class="sm" data-act="dl-delyes" data-v="${d.id}">Remove</button><button class="sm" data-act="dl-delno">Keep</button>`) : ''); };
   const form = ui.adding || ui.edit ? `<div class="bd dl-form" style="border-bottom:1px solid var(--line)"><div class="stack" style="gap:12px"><div class="fields">
@@ -108,9 +108,28 @@ async function save() {
   toast(ui.edit ? 'Deliverable saved' : 'Deliverable added'); ui.adding = false; ui.edit = null; ui.form = {}; await reload();
 }
 const patch = async (id, row, what) => { const { error } = await sb.from('deliverables').update(row).eq('id', id); if (error) { fail(what, error); return false; } return true; };
+// The small "more" menu on each row. It is fixed to the window so the table's sideways scroll cannot cut it off.
+let menu = null;
+const shut = back => { if (!menu) return; menu.m.hidden = true; menu.b.setAttribute('aria-expanded', 'false'); if (back) menu.b.focus(); menu = null; };
+const open = b => {
+  const m = b.nextElementSibling; if (!m) return; m.hidden = false; b.setAttribute('aria-expanded', 'true');
+  const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  menu = { b, m }; const first = m.querySelector('button'); if (first) first.focus();
+};
+document.addEventListener('keydown', e => {
+  if (!menu) return;
+  if (e.key === 'Escape') { e.preventDefault(); shut(true); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const bs = [...menu.m.querySelectorAll('button')], i = bs.indexOf(document.activeElement); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+  else if (e.key === 'Tab') shut(false);
+});
+if (typeof addEventListener === 'function') { addEventListener('scroll', () => shut(false), true); addEventListener('resize', () => shut(false)); }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act]'); if (!t || !(t.dataset.act || '').startsWith('dl-')) return;
+  const t = e.target.closest('[data-act]'), was = menu && menu.b; shut(false);
+  if (!t || !(t.dataset.act || '').startsWith('dl-')) return;
   const a = t.dataset.act, v = t.dataset.v, d = dl.find(x => x.id === v);
+  if (a === 'dl-more') { if (was !== t) open(t); return; }
   if (a === 'dl-filter') { filter = v; H.render(); }
   else if (a === 'dl-add') { ui.adding = !ui.adding; ui.edit = null; ui.form = { name: '', due: '', resp: '', note: '' }; H.render(); }
   else if (a === 'dl-edit' && d) { ui.adding = false; ui.edit = v; ui.form = { name: d.name, due: H.usd(d.due_date), resp: d.responsible_id || '', note: d.note || '' }; H.render(); if ($('#dl-name') && $('#dl-name').focus) $('#dl-name').focus(); }
