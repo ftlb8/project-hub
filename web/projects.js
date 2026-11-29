@@ -1,6 +1,9 @@
 // Projects: the list of projects and the project page.
 // All figures come from the database (projects_overview / project_summary), already cut to the signed-in person's level.
-const H = window.Hub, { sb, $, esc, money, pct, dlabel, today, toast, fail } = H;
+const H = window.Hub, { sb, $, esc, money, pct, dlabel, today, toast, fail, usd, parseUS } = H;
+const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M2 7h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
+// A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
+const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 
 let ov = {}, pays = [], det = { id: null }, filter = 'all', busy = false;
 const D = () => H.data;
@@ -106,7 +109,7 @@ function viewProject(id) {
   const coords = D().coords.filter(c => c.project_id === id).map(c => pname(c.person_id));
   let actions = '';
   if (p.stage === 'quote') actions = !m ? `<button class="primary" data-act="p-edit" data-m="revise" data-v="${id}">Revise hours and costs</button>`
-    : (int ? '' : `<label class="f">Signed price<input id="signed-price" type="number" step="500" value="${Math.round(price / 100) * 100}"></label>`) + `<button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button><button data-act="p-edit" data-m="revise" data-v="${id}">${int ? 'Revise plan' : 'Revise quote'}</button>`;
+    : (int ? '' : `<label class="f">Signed price<input id="signed-price" type="number" step="500" value="${Math.round(price / 100) * 100}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract<input id="sign-url" type="text" inputmode="url" autocomplete="off" required placeholder="Paste the Drive or Dropbox link" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`) + `<button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button><button data-act="p-edit" data-m="revise" data-v="${id}">${int ? 'Revise plan' : 'Revise quote'}</button>`;
   if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}`;
   const stage = fin ? '(final)' : st ? '(forecast)' : '(budget)';
   const stats = !m ? `
@@ -131,12 +134,12 @@ function viewProject(id) {
     <tr><td>Price</td><td class="n">${money(price)}</td><td class="n mut">–</td><td class="n">${money(price)}</td><td class="n">–</td></tr>
     ${crow('Staff cost', base.staff_cost, a.staff_cost, f.staff_cost)}${crow('Pro forecasters', base.pro, s.pro.actual, s.pro.forecast)}${crow('Other costs', base.markup, s.markup.actual, s.markup.forecast)}${crow('Pass-through', base.pass, s.pass.actual, s.pass.forecast)}${crow('Overhead (' + pct(+s.oh_staff_pct) + ' of staff, ' + pct(+s.oh_other_pct) + ' of other costs)', base.overhead, a.overhead, f.overhead)}
     <tr class="total"><td>Margin</td><td class="n">${mrg(+base.margin, price)}</td><td class="n mut">–</td><td class="n ${mcls(f.margin)}">${mrg(+f.margin, price)}</td>${dv(+base.margin, +f.margin, false)}</tr></tbody></table></div></div>` : '';
-  const paidOut = +s.pass.actual || 0;
+  const paidOut = +s.pass.actual || 0, dels = H.deliv ? H.deliv.forProject(id) : [];
   const payments = int || !m ? '' : `<div class="panel"><div class="hd"><h2>Invoices and payments</h2><span class="note">${st ? 'Amounts are fixed by the contract' : 'Draft schedule. Edit it with Revise quote'}</span></div>
-    ${list.length ? `<div class="scroll"><table><thead><tr><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Expected invoice date</th><th>Status</th><th></th></tr></thead><tbody>
-    ${list.map(x => { const ps = st ? payStatus(x) : ['', 'Planned']; return `<tr><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td>${dlabel(x.due_date)}</td><td><span class="pill ${ps[0]}">${ps[1]}</span></td>
+    ${list.length ? `<div class="scroll"><table><thead><tr><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Expected invoice date</th>${st ? '<th>Raised when</th>' : ''}<th>Status</th><th></th></tr></thead><tbody>
+    ${list.map(x => { const ps = st ? payStatus(x) : ['', 'Planned']; return `<tr><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td>${dlabel(x.due_date)}</td>${st ? `<td><select data-paydel="${x.id}" aria-label="Raised when" style="max-width:240px"><option value="">On a date</option>${dels.map(d => `<option value="${d.id}" ${x.deliverable_id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>` : ''}<td><span class="pill ${ps[0]}">${ps[1]}</span>${st && H.deliv && H.deliv.isReady(x) ? ' <span class="pill watch">Ready to invoice</span>' : ''}</td>
       <td>${!st ? '' : (x.status === 'paid' ? '' : `<button class="sm" data-act="p-pay" data-o="${x.status === 'planned' ? 'invoiced' : 'paid'}" data-v="${x.id}">${x.status === 'planned' ? 'Mark invoiced' : 'Mark paid'}</button> `) + (x.status === 'planned' ? '' : `<button class="sm" data-act="p-pay" data-o="undo" data-v="${x.id}">${x.status === 'paid' ? 'Undo paid' : 'Undo invoiced'}</button>`)}</td></tr>`; }).join('')}
-    <tr class="total"><td>Total</td><td class="n">${money(y.svc)}</td><td class="n">${money(y.pas)}</td><td colspan="3">${Math.abs(y.sched - price) > 1 ? `<span class="neg">Schedule is ${money(Math.abs(y.sched - price))} ${y.sched > price ? 'above' : 'below'} the price of ${money(price)}</span> ${st ? `<button class="sm" data-act="p-fit" data-v="${id}">Fit last instalment</button>` : ''}` : 'Matches the price'}</td></tr></tbody></table></div>` : `<div class="bd"><p class="note">No payment schedule yet.${st ? '' : ' Add one with Revise quote.'}</p></div>`}
+    <tr class="total"><td>Total</td><td class="n">${money(y.svc)}</td><td class="n">${money(y.pas)}</td><td colspan="${st ? 4 : 3}">${Math.abs(y.sched - price) > 1 ? `<span class="neg">Schedule is ${money(Math.abs(y.sched - price))} ${y.sched > price ? 'above' : 'below'} the price of ${money(price)}</span> ${st ? `<button class="sm" data-act="p-fit" data-v="${id}">Fit last instalment</button>` : ''}` : 'Matches the price'}</td></tr></tbody></table></div>` : `<div class="bd"><p class="note">No payment schedule yet.${st ? '' : ' Add one with Revise quote.'}</p></div>`}
     ${st ? `<div class="bd two" style="border-top:1px solid var(--line);gap:14px 48px"><dl class="kv"><dt class="cap-h">Service</dt><dt>Service invoiced</dt><dd>${money(y.invS)} of ${money(y.svc)}</dd><dt>Service paid</dt><dd>${money(y.paidS)}</dd><dt>Our cost to date, without pass-through</dt><dd>${money(a.own - paidOut)}</dd><dt>Service invoiced minus cost to date</dt><dd class="${mcls(y.invS - (a.own - paidOut))}">${money(y.invS - (a.own - paidOut))}</dd></dl>
       <dl class="kv"><dt class="cap-h">Pass-through</dt><dt>Pass-through invoiced</dt><dd>${money(y.invP)} of ${money(y.pas)}</dd><dt>Pass-through collected</dt><dd>${money(y.paidP)}</dd><dt>Pass-through paid out by us</dt><dd>${money(paidOut)}</dd><dt>Paid out but not yet collected</dt><dd class="${paidOut - y.paidP > 0 ? 'neg' : ''}">${money(Math.max(0, paidOut - y.paidP))}</dd></dl></div>` : ''}</div>`;
   const cat = !m ? [['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual]].concat(int ? [] : [['Pass-through', s.pass.budget, s.pass.actual]])
@@ -164,8 +167,8 @@ function viewProject(id) {
     <p class="note logline">Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}</p></div>
     <div class="row" style="align-items:flex-end">${actions}</div></div>
   <div class="stats">${stats}</div>
-  ${m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label>${/^https?:\/\//.test(det.money.contract_url || '') ? `<a class="lnk" href="${esc(det.money.contract_url)}" target="_blank" rel="noopener">Open contract</a>` : '<span class="note">No contract linked yet</span>'}</div></div>` : ''}
-  ${margin}${payments}
+  ${m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label></div></div>` : ''}
+  ${margin}${H.deliv ? H.deliv.panel(id, { contract: det.money.contract_url, internal: int }) : ''}${payments}
   <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
     <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
@@ -219,7 +222,7 @@ async function saveHours(id) {
 }
 
 /* ---------- page hooks ---------- */
-H.proj = { ov: () => ov, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls, setFilter: k => { filter = k; } }; // setFilter: Home's "See my projects" link opens the list on Mine
+H.proj = { ov: () => ov, pays: () => pays, dateField, refresh, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls, setFilter: k => { filter = k; } }; // setFilter: Home's "See my projects" link opens the list on Mine
 H.pages.projects = { load, view: viewList };
 H.pages.project = { view: h => viewProject(h.slice(8)) };
 
@@ -232,8 +235,19 @@ document.addEventListener('click', async e => {
   else if (a === 'p-open') H.go('project-' + v);
   else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m)) H.go('quotes'); }
   else if (a === 'p-stage') {
-    const sp = $('#signed-price'), arg = { p_project: v, p_action: o }; if (o === 'won' && sp && +sp.value > 0) arg.p_signed_price = +sp.value;
-    const { error } = await sb.rpc('set_stage', arg); if (error) return fail('Could not change the stage', error);
+    const p = D().projects.find(x => x.id === v), sp = $('#signed-price'), price = sp && +sp.value > 0 ? +sp.value : null;
+    let res;
+    if (o === 'won') { // signing: a client project needs the link to the signed contract and the signing date, checked here before the call
+      const int = p && p.type === 'internal', url = int ? null : ($('#sign-url').value || '').trim(), on = int ? null : parseUS($('#sign-on').value);
+      const stop = (id, msg) => { toast(msg); const el = $('#' + id); if (el) { if (el.classList) el.classList.add('bad'); el.focus(); } };
+      if (!int) {
+        if (!/^https?:\/\//i.test(url)) return stop('sign-url', url ? 'The contract link must start with http:// or https://' : 'Add the link to the signed contract first. Paste the Drive or Dropbox link');
+        if (!on) return stop('sign-on', 'Enter the signing date as MM/DD/YYYY');
+        if (on > today()) return stop('sign-on', 'The signing date cannot be in the future');
+      }
+      res = await sb.rpc('sign_project', { p_project: v, p_signed_price: price, p_contract_url: url, p_signed_on: on });
+    } else res = await sb.rpc('set_stage', { p_project: v, p_action: o });
+    if (res.error) return fail('Could not change the stage', res.error);
     toast({ won: 'Marked as won. Budget and price are now fixed', lost: 'Closed', completed: 'Marked as completed' }[o]); await refresh(v);
   }
   else if (a === 'p-pay') {
@@ -260,6 +274,11 @@ document.addEventListener('change', async e => {
   if (t.id === 'p-prog') {
     const { error } = await sb.from('projects').update({ programme_id: t.value || null }).eq('id', t.dataset.proj); if (error) return fail('Could not save the programme', error);
     toast(t.value ? 'Added to the programme' : 'Removed from the programme'); await refresh(t.dataset.proj); return;
+  }
+  if (t.dataset.paydel) {
+    const x = pays.find(z => z.id === t.dataset.paydel); if (!x) return;
+    const { error } = await sb.from('payments').update({ deliverable_id: t.value || null }).eq('id', x.id); if (error) return fail('Could not save when the instalment is raised', error);
+    toast(t.value ? 'Instalment will be raised when it is delivered' : 'Instalment will be raised on its date'); await refresh(x.project_id); return;
   }
   if (t.id !== 'contract') return;
   const { error } = await sb.from('project_money').update({ contract_url: t.value.trim() }).eq('project_id', t.dataset.proj); if (error) return fail('Could not save the contract link', error);

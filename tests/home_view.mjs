@@ -145,10 +145,10 @@ check('unreadable project is counted as client work under "Other clients"', /tit
 
 // Shortcuts per access level
 const sc = h => (h.match(/<div class="chips">(.*?)<\/div>/s) || [, ''])[1].match(/>([^<]+)<\/a>/g).map(x => x.slice(1, -4)).join(',');
-me = bea; check('coordinator shortcuts', sc(pg.home.view()) === 'Log time,Projects,Start a new quote,Schedule,Capacity');
-me = olu; check('owner shortcuts', sc(pg.home.view()) === 'Log time,Projects,Start a new quote,Schedule,Capacity');
-me = pia; check('project admin shortcuts add Team time and Reports', sc(pg.home.view()) === 'Log time,Projects,Start a new quote,Schedule,Capacity,Team time,Reports');
-me = ann; check('admin shortcuts add Team and Settings', sc(pg.home.view()) === 'Log time,Projects,Start a new quote,Schedule,Capacity,Team time,Reports,Team,Settings');
+me = bea; check('coordinator shortcuts', sc(pg.home.view()) === 'Log time,Projects,Deliveries,Start a new quote,Schedule,Capacity');
+me = olu; check('owner shortcuts', sc(pg.home.view()) === 'Log time,Projects,Deliveries,Start a new quote,Schedule,Capacity');
+me = pia; check('project admin shortcuts add Team time and Reports', sc(pg.home.view()) === 'Log time,Projects,Deliveries,Start a new quote,Schedule,Capacity,Team time,Reports');
+me = ann; check('admin shortcuts add Team and Settings', sc(pg.home.view()) === 'Log time,Projects,Deliveries,Start a new quote,Schedule,Capacity,Team time,Reports,Team,Settings');
 check('"Start a new quote" uses the quote starter', /<a href="#quotes" data-act="q-new">Start a new quote<\/a>/.test(pg.home.view()));
 
 // No money or hours figures anywhere, and no percentages outside the time panel, for every level and state

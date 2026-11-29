@@ -6,12 +6,27 @@ const sd = iso => H.MON[+iso.slice(5, 7) - 1] + ' ' + (+iso.slice(8)); // "Dec 7
 const plural = (n, one, many) => n === 1 ? one : many;
 const OPEN = new Set(['quote', 'active']);
 
-function needs() { // [href, text] lines; empty when nothing applies
+function deliveryLines(lvl) { // late deliverables and instalments ready to invoice: [href, text, deliveries filter]
+  const D = H.deliv, me = H.me, ps = H.data.projects || [], out = [];
+  const late = D.list().filter(d => D.isLate(d) && ps.some(p => p.id === d.project_id)).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.name.localeCompare(b.name));
+  const mine = late.filter(d => d.responsible_id === me.id);
+  mine.slice(0, 3).forEach(d => out.push(['project-' + d.project_id, d.name + ' is late (was due ' + sd(d.due_date) + ')']));
+  if (mine.length > 3) out.push(['deliveries', 'and ' + (mine.length - 3) + ' more', 'mine']);
+  // everyone's late items for owners (their own projects) and admins, without repeating the ones listed above
+  const rest = late.filter(d => d.responsible_id !== me.id && (H.seesAll() || (ps.find(p => p.id === d.project_id) || {}).owner_id === me.id)), n = rest.length;
+  if (n) out.push(['deliveries', n + ' ' + (mine.length ? 'other ' : '') + plural(n, 'deliverable is', 'deliverables are') + ' late', 'late']);
+  const r = lvl !== 'coord' ? D.readyCount() : 0;
+  if (r) out.push(['deliveries', r + ' ' + plural(r, 'instalment is', 'instalments are') + ' ready to invoice', 'ready']);
+  return out;
+}
+
+function needs() { // [href, text, filter?] lines; empty when nothing applies
   const out = [], st = H.pages.time.status && H.pages.time.status(), lvl = H.me.access_level, ov = H.proj ? H.proj.ov() : {};
   if (st) {
     if (st.late.length) { st.late.slice(0, 3).forEach(p => out.push(['time', 'Your time log for ' + p.label + ' is late'])); if (st.late.length > 3) out.push(['time', 'and ' + (st.late.length - 3) + ' more']); }
     else if (st.toLog.length) out.push(['time', 'Log your time for ' + st.toLog[0].label + ' by ' + sd(st.toLog[0].due)]);
   }
+  if (H.deliv) out.push(...deliveryLines(lvl));
   if (lvl !== 'coord') {
     const n = (H.data.projects || []).filter(p => p.owner_id === H.me.id && OPEN.has(p.stage) && ov[p.id] && (ov[p.id].health === 'watch' || ov[p.id].health === 'risk')).length;
     if (n) out.push(['projects', n + ' of your projects ' + plural(n, 'needs', 'need') + ' attention']);
@@ -33,6 +48,17 @@ function mine() { // open projects the person owns, coordinates or logged time t
   const me = H.me, D = H.data, st = H.pages.time.status && H.pages.time.status(), recent = st ? st.recentProjects : new Set();
   const role = p => p.owner_id === me.id ? 'Owner' : (D.coords || []).some(c => c.project_id === p.id && c.person_id === me.id) ? 'Coordinator' : recent.has(p.id) ? 'Logged time' : null;
   return (D.projects || []).filter(p => OPEN.has(p.stage)).map(p => ({ p, role: role(p) })).filter(r => r.role);
+}
+
+function coming() { // the next 4 undelivered deliverables with a date that are mine, or on a project I own or coordinate
+  if (!H.deliv) return '';
+  const me = H.me, D = H.data, T = today(), ps = D.projects || [];
+  const items = H.deliv.list().filter(d => !d.delivered_on && d.due_date && d.due_date >= T).map(d => ({ d, p: ps.find(x => x.id === d.project_id) }))
+    .filter(({ d, p }) => p && (d.responsible_id === me.id || p.owner_id === me.id || (D.coords || []).some(c => c.project_id === p.id && c.person_id === me.id)))
+    .sort((a, b) => a.d.due_date.localeCompare(b.d.due_date) || a.d.name.localeCompare(b.d.name)).slice(0, 4);
+  if (!items.length) return '';
+  return `<div class="panel" id="h-coming"><div class="hd"><h2>Coming up</h2></div><div class="bd stack" style="gap:10px"><ul class="h-lines">${items.map(({ d, p }) => `<li><a class="lnk" href="#project-${p.id}">${esc(d.name)} · ${esc(p.name)} · due ${sd(d.due_date)}</a></li>`).join('')}</ul>
+    <a class="lnk" href="#deliveries" data-act="h-deliv" data-v="open">See all deliveries</a></div></div>`;
 }
 
 function summary(ps) { // one sentence: how many active projects, in which roles, plus open quotes
@@ -86,7 +112,7 @@ function went() {
 }
 
 function shortcuts() {
-  const s = [['#time', 'Log time'], ['#projects', 'Projects'], ['#quotes', 'Start a new quote', 'q-new'], ['#schedule', 'Schedule'], ['#capacity', 'Capacity']];
+  const s = [['#time', 'Log time'], ['#projects', 'Projects'], ['#deliveries', 'Deliveries'], ['#quotes', 'Start a new quote', 'q-new'], ['#schedule', 'Schedule'], ['#capacity', 'Capacity']];
   if (H.seesAll()) s.push(['#teamtime', 'Team time'], ['#reports', 'Reports']);
   if (H.isAdmin()) s.push(['#team', 'Team'], ['#settings', 'Settings']);
   return s.map(([h, l, act]) => `<a href="${h}"${act ? ` data-act="${act}"` : ''}>${l}</a>`).join('');
@@ -94,13 +120,14 @@ function shortcuts() {
 
 function view() {
   const me = H.me, st = H.pages.time.status && H.pages.time.status(), n = needs(), ps = mine(), first = (me.name || '').trim().split(/\s+/)[0] || 'there';
-  const block = n.length ? `<div class="kblock act"><span>Needs you</span><ul class="h-list">${n.map(([h, t]) => `<li><a href="#${h}">${esc(t)}</a></li>`).join('')}</ul></div>`
+  const block = n.length ? `<div class="kblock act"><span>Needs you</span><ul class="h-list">${n.map(([h, t, f]) => `<li><a href="#${h}"${f ? ` data-act="h-deliv" data-v="${f}"` : ''}>${esc(t)}</a></li>`).join('')}</ul></div>`
     : `<div class="panel"><div class="bd"><p class="sub" style="margin:0">Nothing needs you right now.</p></div></div>`;
   const time = !st ? '<p class="sub" style="margin:0">Time tracking has not started for you yet.</p>'
     : `<ul class="h-lines">${st.last ? timeLine(st.last, false) : ''}${timeLine(st.current, true)}</ul>`;
   return `<div><h1>Hello, ${esc(first)}</h1><p class="sub">${esc(H.dlabel(today()))}${st ? ' · ' + esc(st.current.label) : ''}</p></div>
   ${block}
   <div class="panel"><div class="hd"><h2>Time</h2><button class="primary" data-act="h-go" data-v="time">Log time</button></div><div class="bd">${time}</div></div>
+  ${coming()}
   <div class="panel"><div class="hd"><h2>My projects</h2></div><div class="bd stack" style="gap:8px"><p style="margin:0">${summary(ps)}</p><a class="lnk" href="#projects" data-act="h-mine">See my projects</a></div></div>
   ${went()}
   <div class="panel"><div class="hd"><h2>Shortcuts</h2></div><div class="bd"><div class="chips">${shortcuts()}</div></div></div>`;
@@ -111,4 +138,5 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act^="h-"]'); if (!t || !H.me) return;
   if (t.dataset.act === 'h-go') H.go(t.dataset.v);
   else if (t.dataset.act === 'h-mine') H.proj.setFilter('mine'); // the link itself then opens #projects
+  else if (t.dataset.act === 'h-deliv') H.deliv.setFilter(t.dataset.v); // the link itself then opens #deliveries on that filter
 });

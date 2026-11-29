@@ -272,3 +272,12 @@ button:disabled{opacity:.5;cursor:default}
 .t-brow.h-cl{grid-template-columns:minmax(0,170px) minmax(0,1fr) 44px} .h-cl .t-bar{height:8px}
 .h-cn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--body)}
 @media (max-width:700px){ .t-brow.h-cl{grid-template-columns:minmax(0,130px) minmax(0,1fr) 40px} }
+
+/* Deliverables */
+.dl-form input,.dl-form select,.dl-form button,.dl-inline input,.dl-inline button{height:36px;padding-block:0}
+.dl-form .fields{align-items:end}
+.dl-inline{gap:8px 10px;position:sticky;left:15px;width:max-content;max-width:calc(100vw - 62px)} /* stays in view when the table scrolls sideways */
+.dl-inline>span{white-space:normal}
+.dl-inline input{width:260px}
+.seg button{white-space:nowrap}
+@media (max-width:700px){ .dl-seg{height:auto;flex-wrap:wrap;border-radius:18px} .dl-seg button{height:32px} }

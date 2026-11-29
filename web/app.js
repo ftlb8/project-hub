@@ -85,7 +85,7 @@ async function start() {
 }
 
 /* ---------- shell ---------- */
-const GROUPS = [['Home', [['home', 'Home']]], ['Time', [['time', 'My time'], ['teamtime', 'Team time'], ['reports', 'Reports']]], ['Projects', [['projects', 'Projects'], ['quotes', 'Quotes'], ['clients', 'Clients']]], ['Planning', [['schedule', 'Schedule'], ['capacity', 'Capacity']]], ['Admin', [['team', 'Team'], ['settings', 'Settings']]]];
+const GROUPS = [['Home', [['home', 'Home']]], ['Time', [['time', 'My time'], ['teamtime', 'Team time'], ['reports', 'Reports']]], ['Projects', [['projects', 'Projects'], ['quotes', 'Quotes'], ['clients', 'Clients'], ['deliveries', 'Deliveries']]], ['Planning', [['schedule', 'Schedule'], ['capacity', 'Capacity']]], ['Admin', [['team', 'Team'], ['settings', 'Settings']]]];
 const TABS = GROUPS.flatMap(g => g[1]);
 function render() {
   if (!me) return;
@@ -217,4 +217,4 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; m
 const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { for (const p of Object.values(Hub.pages)) if (p.load) await p.load(); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
-import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
+import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./deliveries.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
