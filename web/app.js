@@ -1,4 +1,4 @@
-// Meticulous: app shell, sign-in and the Team page.
+// Meticulus: app shell, sign-in and the Team page.
 // Access is enforced by the database. What this file hides is only for convenience.
 const sb = window.supabase.createClient(window.CONFIG.url, window.CONFIG.key);
 
@@ -56,7 +56,7 @@ async function loadTeam() {
 function viewSignIn(msg) {
   $('#nav').innerHTML = ''; $('#subnav').innerHTML = ''; $('#who').innerHTML = '';
   $('#app').innerHTML = `<div class="signin panel"><div class="bd stack" style="gap:14px">
-    <div class="brand big" aria-label="Meticulous">me<b>tic</b>ulous</div>
+    <div class="brand big" aria-label="Meticulus">Me<b>tic</b>ulus</div>
     <p class="sub">Time, quotes, project budgets and capacity for Metaculus.</p>
     ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
     <div><button class="primary" data-act="signin">Sign in with Google</button></div>
@@ -66,7 +66,7 @@ function viewNoAccess() {
   $('#nav').innerHTML = ''; $('#subnav').innerHTML = '';
   $('#app').innerHTML = `<div class="signin panel"><div class="bd stack" style="gap:14px">
     <h1>No access yet</h1>
-    <p class="sub">You are signed in as ${esc(session.user.email)}, but this address has not been given access to Meticulous. Ask an admin to add you on the Team page.</p>
+    <p class="sub">You are signed in as ${esc(session.user.email)}, but this address has not been given access to Meticulus. Ask an admin to add you on the Team page.</p>
     <div><button data-act="signout">Sign out</button></div></div></div>`;
 }
 async function start() {

@@ -1,4 +1,4 @@
-# Meticulous
+# Meticulus
 
 Internal tool for time logging (the Time pages), quotes, project budgets, margins and capacity.
 
