@@ -66,8 +66,9 @@ function viewList() {
   const signed = sum(act, r => +r.s.price || 0), fm = sum(act, r => r.s.forecast ? +r.s.forecast.margin : 0), bm = sum(act, r => r.s.base ? +r.s.base.margin : 0);
   const won = cl.filter(r => r.s.started), owed = sum(won, r => r.y.inv - r.y.paid);
   const due = []; won.forEach(r => pays.filter(x => x.project_id === r.p.id && x.status !== 'paid').forEach(x => due.push({ p: r.p, x }))); due.sort((a, b) => (a.x.due_date || '').localeCompare(b.x.due_date || ''));
-  const shown = rows.filter(r => filter === 'all' ? (r.p.stage === 'quote' || r.p.stage === 'active') : filter === 'internal' ? r.s.internal : r.p.stage === filter);
-  const chips = [['all', 'All open'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost'], ['internal', 'Internal']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
+  const open = r => r.p.stage === 'quote' || r.p.stage === 'active', mine = r => open(r) && (r.p.owner_id === H.me.id || D().coords.some(c => c.project_id === r.p.id && c.person_id === H.me.id));
+  const shown = rows.filter(r => filter === 'all' ? open(r) : filter === 'mine' ? mine(r) : filter === 'internal' ? r.s.internal : r.p.stage === filter);
+  const chips = [['all', 'All open'], ['mine', 'Mine'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost'], ['internal', 'Internal']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
   return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? 'Every quote and project, from first price to final margin.' : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>
     <button class="primary" data-act="q-new">Start a new quote</button></div>
   ${m ? `<div class="stats">
@@ -218,7 +219,7 @@ async function saveHours(id) {
 }
 
 /* ---------- page hooks ---------- */
-H.proj = { ov: () => ov, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls };
+H.proj = { ov: () => ov, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls, setFilter: k => { filter = k; } }; // setFilter: Home's "See my projects" link opens the list on Mine
 H.pages.projects = { load, view: viewList };
 H.pages.project = { view: h => viewProject(h.slice(8)) };
 

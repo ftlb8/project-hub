@@ -268,5 +268,7 @@ button:disabled{opacity:.5;cursor:default}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips a{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 15px;border-radius:999px;font-weight:600;font-size:13px;text-decoration:none;white-space:nowrap}
 .chips a:hover{border-color:var(--muted)}
-.h-proj td.name{white-space:normal}
-@media (max-width:700px){ .h-proj th,.h-proj td{padding:9px 10px} .h-proj th:first-child,.h-proj td:first-child{padding-left:15px} }
+.h-sub{font-size:12px;font-weight:600;color:var(--ink)}
+.t-brow.h-cl{grid-template-columns:minmax(0,170px) minmax(0,1fr) 44px} .h-cl .t-bar{height:8px}
+.h-cn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--body)}
+@media (max-width:700px){ .t-brow.h-cl{grid-template-columns:minmax(0,130px) minmax(0,1fr) 40px} }
