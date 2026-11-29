@@ -3,7 +3,7 @@
 // Called once a day by the database schedule, which proves itself with a secret kept in the database vault.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const HUB_URL = Deno.env.get("HUB_URL") ?? "https://ftlb8.github.io/project-hub/#time";
+const HUB_URL = Deno.env.get("HUB_URL") ?? "https://meticulus.app/#time";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 async function slack(method: string, token: string, params: Record<string, string>) {
