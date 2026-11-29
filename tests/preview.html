@@ -4,7 +4,7 @@
 <div class="subnav"><div class="wrap" id="subnav"></div></div>
 <main class="wrap" id="app"></main><div id="toast" hidden></div>
 <script type="module">
-// Visual preview of the real page modules against made-up data. No database, no sign-in. Open with #time, #projects, #project-p1, #clients, #schedule, #capacity.
+// Visual preview of the real page modules against made-up data. No database, no sign-in. Open with #time, #teamtime, #projects, #project-p1, #clients, #schedule, #capacity.
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], $=s=>document.querySelector(s);
 const pi=iso=>(+iso.slice(0,4))*24+(+iso.slice(5,7)-1)*2+(+iso.slice(8,10)>15?1:0), pOf=n=>{const y=Math.floor(n/24),r=n%24;return y+'-'+String(Math.floor(r/2)+1).padStart(2,'0')+'-'+(r%2?'16':'01')};
 const endP=s=>s.slice(8)==='01'?s.slice(0,8)+'15':s.slice(0,8)+String(new Date(Date.UTC(+s.slice(0,4),+s.slice(5,7),0)).getUTCDate()).padStart(2,'0');
@@ -21,14 +21,15 @@ const sum=(st,int,h)=>({stage:st,internal:int,started:st==='active'||st==='compl
  base:{price:185000,staff_cost:29000,pro:18000,markup:4000,pass:15000,indirect:9400,overhead:10900,own:76900,margin:108100},actual:{staff_cost:10300,staff_price:25500,indirect:3760,overhead:4300,own:31700,cost:46360},forecast:{staff_cost:30900,indirect:9600,overhead:11470,own:79370,margin:h==='watch'?98600:105630}});
 const ov=projects.map(p=>({project_id:p.id,...sum(p.stage,p.type==='internal',p.id==='p2'?'watch':p.stage==='active'?'ok':null)}));
 const cats=[{id:'g1',name:'General Program Activities',type:'general',description:'Program work that does not belong to one project',active:true,sort:10},{id:'g2',name:'Operations',type:'general',description:'Finance, HR, legal and running the organization',active:true,sort:20},{id:'t1',name:'Time Off',type:'time_off',description:'Paid time not worked: vacation, holidays, sick leave',active:true,sort:90}];
-const tables={time_categories:cats,time_logs:[{person_id:'a',period_start:'2026-10-16',unit:'percent',expected_hours:88,updated_at:'2026-11-02T10:00:00Z'}],
- time_entries:[['p1',null,40,35.2],['p3',null,35,30.8],[null,'g2',25,22]].map(([project_id,category_id,value,hours],i)=>({id:'e'+i,person_id:'a',period_start:'2026-10-16',project_id,category_id,value,hours})),
+const tables={time_categories:cats,time_logs:[{person_id:'a',period_start:'2026-11-01',unit:'percent',expected_hours:88,updated_at:'2026-11-17T10:00:00Z'},{person_id:'o',period_start:'2026-11-01',unit:'hours',expected_hours:88,updated_at:'2026-11-16T09:00:00Z'},{person_id:'b',period_start:'2026-11-01',unit:'percent',expected_hours:88,updated_at:'2026-11-19T14:00:00Z'}],
+ time_entries:[['a','p1',null,40,35.2],['a','p3',null,35,30.8],['a',null,'g2',25,22],['o','p1',null,48,48],['o','p2',null,24,24],['o',null,'g1',16,16],
+  ['b','p1',null,35,30.8,{corrected_by:'a',corrected_at:'2026-11-20T10:00:00Z',original_value:30}],['b','p3',null,25,22,{corrected_by:'a',corrected_at:'2026-11-20T10:00:00Z',original_value:40}],['b',null,'g2',20,17.6,{corrected_by:'a',corrected_at:'2026-11-20T10:00:00Z',original_value:0}],['b',null,'t1',20,17.6],['b','p2',null,0,0,{corrected_by:'a',corrected_at:'2026-11-20T10:00:00Z',original_value:5}]].map(([person_id,project_id,category_id,value,hours,x],i)=>({id:'e'+i,person_id,period_start:'2026-11-01',project_id,category_id,value,hours,...(x||{})})),
  payments:[{id:'y1',project_id:'p1',label:'On signing',service_amount:55000,pass_amount:0,due_date:'2026-10-05',status:'paid',invoiced_on:'2026-10-05',paid_on:'2026-10-30'},{id:'y2',project_id:'p1',label:'Mid-project report',service_amount:60000,pass_amount:0,due_date:'2026-11-15',status:'invoiced',invoiced_on:'2026-11-16'},{id:'y3',project_id:'p1',label:'Final delivery',service_amount:55000,pass_amount:15000,due_date:'2027-04-05',status:'planned'}],
  pro_lines:[{label:'Pro forecasters',forecasters:6,hours_each:50,rate:60,note:'Quarterly question set'}],cost_lines:[{category:'prize',label:'Question prizes',amount:15000,treatment:'pass',note:'Paid after each quarter resolves'},{category:'compute',label:'',amount:4000,treatment:'markup',note:''}],
  actual_costs:[{cost_date:'2026-11-10',label:'Pro forecaster payments, Oct',amount:9600,type:'pro'}],project_money:{contract_url:'https://example.com/contract'},actual_hours:[{project_id:'p1',person_id:'b',period_start:'2026-10-01',hours:42}],
  staff_lines:[{person_id:'b',staff_line_periods:[{period_start:'2026-10-01',hours:40},{period_start:'2026-10-16',hours:40}]}],client_details:[{client_id:'c1',contact:'Dana Reyes, Planning',notes:''}]};
 const chain=d=>{const o={select:()=>o,order:()=>o,eq:()=>o,maybeSingle:()=>o,then:f=>Promise.resolve({data:d,error:null}).then(f)};return o};
-const GROUPS=[['MetaClock',[['time','My time']]],['Projects',[['projects','Projects'],['quotes','Quotes'],['clients','Clients']]],['Planning',[['schedule','Schedule'],['capacity','Capacity']]],['Admin',[['team','Team'],['settings','Settings']]]];
+const GROUPS=[['MetaClock',[['time','My time'],['teamtime','Team time']]],['Projects',[['projects','Projects'],['quotes','Quotes'],['clients','Clients']]],['Planning',[['schedule','Schedule'],['capacity','Capacity']]],['Admin',[['team','Team'],['settings','Settings']]]];
 const H=window.Hub={sb:{from:t=>chain(tables[t]||[]),rpc:n=>Promise.resolve({data:n==='projects_overview'?ov:[],error:null})},$,esc:s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
  money:n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US'),pct:n=>isFinite(n)?Math.round(n*100)+'%':'–',MON,dlabel:iso=>{if(!iso)return'–';const[y,m,d]=iso.split('-');return MON[+m-1]+' '+(+d)+', '+y},today:()=>'2026-11-28',toast(m){console.log('toast',m)},fail(w,e){console.log('fail',w,e)},
  period:{pi,pOf,endP,phead},settings:{time_tracking_start:'2026-10-16',time_due_days:7},get me(){return me},pages:{quotes:{}},db:{people,roles},R:id=>roles.find(r=>r.id===id),P:id=>people.find(p=>p.id===id),avail:p=>p.weekly_hours*p.project_share*52/24,activeOn:()=>true,seesAll:()=>true,isAdmin:()=>true,
@@ -38,7 +39,7 @@ const H=window.Hub={sb:{from:t=>chain(tables[t]||[]),rpc:n=>Promise.resolve({dat
  render(){const h=(location.hash||'#time').slice(1),kind=/^(project|client)-/.test(h)?h.split('-')[0]:h,cur={project:'projects',client:'clients'}[kind]||h,pg=H.pages[kind],curG=GROUPS.find(g=>g[1].some(t=>t[0]===cur))||GROUPS[0];
   $('#nav').innerHTML=GROUPS.map(([g,its])=>`<a href="#${its[0][0]}" ${g===curG[0]?'aria-current="true"':''}>${g}</a>`).join('');$('#subnav').innerHTML=curG[1].map(([k,l])=>`<a href="#${k}" ${cur===k?'aria-current="page"':''}>${l}</a>`).join('');
   $('#app').innerHTML=pg&&pg.view?pg.view(h):'<p class="sub">This page is not in the preview.</p>';pg&&pg.after&&pg.after()}};
-for(const m of ['projects','clients','planning','time']) await import('../web/'+m+'.js');
+for(const m of ['projects','clients','planning','time','teamtime']) await import('../web/'+m+'.js');
 for(const p of Object.values(H.pages)) if(p.load) await p.load();
 window.addEventListener('hashchange',H.render); H.render();
 </script></body></html>

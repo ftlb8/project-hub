@@ -28,6 +28,7 @@
   --hi:#f2f3f7; --hi-fg:#15171e; --act:#3c2b45; --act-fg:#e4dcee;
   --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; color-scheme:dark }
 *{box-sizing:border-box}
+html,body{margin:0}
 body{background:var(--bg);color:var(--body);font-family:var(--font);font-size:14px;line-height:1.45;font-weight:450;-webkit-font-smoothing:antialiased}
 .wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
@@ -210,3 +211,9 @@ td.g b{font-weight:600}
 @media (max-width:700px){ .t-last{display:none} .t-brow{grid-template-columns:100px minmax(0,1fr) 54px}
   .t-exp{margin-left:0;text-align:left;flex-basis:100%} .t-ctl select{min-width:0;width:100%} .t-ctl label.f{flex:1 1 100%}
   h1{font-size:23px} .top .wrap{padding-block:8px;row-gap:2px} nav a{min-height:34px;padding:0 10px} nav{order:3;width:100%;margin-inline:-10px} .brand{min-height:32px} .who span{display:none} }
+
+/* Team time */
+.tt-detail>td{background:var(--sunk);padding:12px 15px;white-space:normal}
+.tt-detail .scroll{border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+.tt-detail .stack{max-width:760px}
+@media (max-width:700px){ .tt-detail .stack{max-width:none} .tt-detail>td{padding:10px} .tt-in{position:sticky;left:0;width:calc(100vw - 66px)} .tt-detail .name small{display:none} .tt-detail input[type=number]{width:72px!important} }
