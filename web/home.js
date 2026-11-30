@@ -109,7 +109,8 @@ function shortcuts() {
 function view() {
   const me = H.me, st = H.pages.time.status && H.pages.time.status(), ps = mine(), first = (me.name || '').trim().split(/\s+/)[0] || 'there', att = attention();
   const time = !st ? '<p class="sub" style="margin:0">Time tracking has not started for you yet.</p>'
-    : `<ul class="h-lines">${st.last ? timeLine(st.last, false) : ''}${timeLine(st.current, true)}</ul>`;
+    : `<ul class="h-lines">${st.toLog.length ? st.toLog.slice(0, 5).map(x => timeLine(x, false)).join('') + (st.toLog.length > 5 ? `<li><a class="lnk" href="#time">and ${st.toLog.length - 5} more to log</a></li>` : '')
+        : st.last ? timeLine(st.last, false) : ''}${timeLine(st.current, true)}</ul>`; // every closed period still to log (oldest first), else the last one as logged, then the open one
   return `<div><h1>Hello, ${esc(first)}</h1><p class="sub">${esc(H.dlabel(today()))}${st ? ' · ' + esc(st.current.label) : ''}</p></div>
   <div class="h-cols">
   ${coming()}

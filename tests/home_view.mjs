@@ -55,6 +55,7 @@ check('admin: Coming up then Late are the first row', /<div class="h-cols">\s*<d
 // more than 3 late periods (Oct 16, Nov 1, Nov 16, Dec 1): "and N more"
 today = '2026-12-30'; me = ann; html = await put();
 check('many late periods: still nothing about own time outside the Time panel', !/Your time log for/.test(html));
+check('many late periods: the Time panel lists every one of them, oldest first, then the open period', count(html, /<span class="pill risk">Late, was due/g) === 4 && html.indexOf('Oct 16–31, 2026</span>') < html.indexOf('Nov 1–15, 2026</span>') && /<span class="pill">Open, due/.test(html));
 today = '2026-11-28';
 
 // Nothing late, everything logged: only the open quotes line for admin, none for others
