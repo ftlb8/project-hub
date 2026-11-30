@@ -93,7 +93,10 @@ document.addEventListener('change', async e => {
   if (k === 'name' && !v) { toast('A programme needs a name'); H.render(); return; }
   if (k === 'description') v = t.value; // keep the line breaks the person typed
   if (k === 'client_id' || k === 'contract_url') v = v || null;
-  const { error } = await sb.from('programmes').update({ [k]: v }).eq('id', id);
+  if (k === 'contract_url' && v && !/^https?:\/\//i.test(v)) { toast('The link must start with http:// or https://'); return; }
+  const { error } = k === 'contract_url' // kept in its own table, which the database hides from coordinators
+    ? await sb.from('programme_contracts').upsert({ programme_id: id, contract_url: v || '', updated_at: new Date().toISOString() })
+    : await sb.from('programmes').update({ [k]: v }).eq('id', id);
   if (error) { fail(/programmes_name_key/.test(error.message) ? 'Another programme already has that name' : 'Could not save', error); H.render(); return; }
   toast('Saved'); await H.reloadAll(); H.render();
 });

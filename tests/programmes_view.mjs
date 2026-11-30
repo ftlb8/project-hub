@@ -18,7 +18,7 @@ const visible = () => defs.filter(d => me.access_level !== 'coord' || !hidden.in
 const overview = () => visible().map(d => ({ project_id: d.p.id, ...base(d.p.stage, false), actual_hours: d.hours, ...(me.access_level === 'coord' ? {} : moneyPart(d.price, d.own)) }));
 const programmes = [{ id: 'g1', name: 'Butler', description: 'Three runs under one contract.', client_id: 'c1', contract_url: 'https://example.com/c', created_by: 'a' }, { id: 'g2', name: 'Solo', description: '', client_id: null, contract_url: null, created_by: 'a' }, { id: 'g3', name: 'Empty', description: '', client_id: null, contract_url: null, created_by: 'a' }];
 const chain = (t, data) => { let mine = null; const o = { select: () => o, order: () => o, eq: (c, v) => { if (mine) mine.eq = [c, v]; return o; }, maybeSingle: () => o, single: () => o,
-  update: v => { writes.push(mine = { op: 'update', t, v }); return o; }, insert: v => { writes.push(mine = { op: 'insert', t, v }); return o; },
+  update: v => { writes.push(mine = { op: 'update', t, v }); return o; }, insert: v => { writes.push(mine = { op: 'insert', t, v }); return o; }, upsert: v => { writes.push(mine = { op: 'upsert', t, v }); return o; },
   then: f => Promise.resolve({ data: writes.length && writes[writes.length - 1].op === 'insert' ? { id: 'gnew' } : data, error: null }).then(f) }; return o; };
 window.Hub = { sb: { from: t => chain(t, []), rpc: () => Promise.resolve({ data: overview(), error: null }) }, $: s => document.querySelector(s), esc: s => String(s ?? ''), money: n => '$' + Math.round(n), pct: n => Math.round(n * 100) + '%',
   usd: s => s ? s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4) : '', parseUS: () => null, dlabel: s => s || '–', today: () => '2026-11-28', toast(m) { toasts.push(m); }, fail(w, e) { console.log('FAIL fail()', w, e && e.message); fails++; }, R: id => ({ id, name: 'Engineer' }), P: id => people.find(p => p.id === id), render() { rendered++; }, go(h) { went.push(h); }, reloadAll: async () => {},
@@ -95,7 +95,9 @@ ok(writes[0] && writes[0].t === 'programmes' && writes[0].v.name === 'Butler 2' 
 t = { dataset: { gk: 'client_id', gid: 'g1' }, value: '' }; writes.length = 0; await fire('change', { target: t });
 ok(writes[0] && writes[0].v.client_id === null, 'blank client saves null');
 t = { dataset: { gk: 'contract_url', gid: 'g1' }, value: ' https://x.test/c ' }; writes.length = 0; await fire('change', { target: t });
-ok(writes[0] && writes[0].v.contract_url === 'https://x.test/c', 'contract link saved');
+ok(writes[0] && writes[0].op === 'upsert' && writes[0].t === 'programme_contracts' && writes[0].v.programme_id === 'g1' && writes[0].v.contract_url === 'https://x.test/c', 'contract link saved to its own table, not to programmes');
+t = { dataset: { gk: 'contract_url', gid: 'g1' }, value: 'javascript:alert(1)' }; writes.length = 0; await fire('change', { target: t });
+ok(!writes.length, 'a link that is not http or https is refused before saving');
 t = { dataset: { gk: 'description', gid: 'g1' }, value: 'Line one\nLine two' }; writes.length = 0; await fire('change', { target: t });
 ok(writes[0] && writes[0].v.description === 'Line one\nLine two', 'description keeps line breaks');
 t = { id: 'p-prog', dataset: { proj: 'pe' }, value: 'g2' }; writes.length = 0; await fire('change', { target: t });

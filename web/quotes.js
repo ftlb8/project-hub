@@ -45,11 +45,13 @@ async function load() {
     sb.from('budget_versions').select('id,project_id,kind,created_at').eq('is_current', true),
     sb.from('version_money').select('version_id,price'),
     sb.from('programmes').select('*').order('name'),
+    sb.from('programme_contracts').select('programme_id,contract_url'), // the database returns only the links this person may see
   ]);
   for (const r of res) if (r.error) { fail('Could not load quotes', r.error); return; }
   q.clients = res[0].data; q.projects = res[1].data; q.coords = res[2].data; q.cap = res[3].data || []; q.versions = res[4].data;
   q.vmoney = {}; for (const m of res[5].data) q.vmoney[m.version_id] = +m.price;
-  q.programmes = res[6].data || [];
+  const links = Object.fromEntries((res[7].data || []).map(c => [c.programme_id, c.contract_url]));
+  q.programmes = (res[6].data || []).map(g => ({ ...g, contract_url: links[g.id] || '' }));
 }
 const blank = type => ({ mode: 'new', project_id: '', name: '', type: type || 'client', client: '', newClient: '', owner: ownerLevel(H.me) ? H.me.id : '',
   coord: H.me.access_level === 'coord' ? [H.me.id] : [], start: '', end: '', desc: '', followOn: '', indirect: H.settings.default_indirect_pct ?? 0.10, adj: 0, target: '', contracted: 0,
