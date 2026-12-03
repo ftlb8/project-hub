@@ -303,3 +303,8 @@ button.sm.more{padding:3px 9px;font-size:15px;line-height:1.1}
 .chg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .chg li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline} .chg span{min-width:128px;color:var(--muted);font-size:13px} .chg s{color:var(--muted)} .chg b{color:var(--ink)}
 @media (max-width:900px){ .panel{scroll-margin-top:150px} }
+
+/* Team list: eight columns that fit a laptop screen. Second facts sit under the first as a small line. */
+table.team th,table.team td{padding:9px 10px} table.team th:first-child,table.team td:first-child{padding-left:15px} table.team th:last-child,table.team td:last-child{padding-right:15px}
+table.team td.wrapc{min-width:150px} table.team td.stk small{display:block;color:var(--muted);font-size:12px}
+table.team td.name{white-space:normal;min-width:150px} table.team td.wrapc{min-width:130px}

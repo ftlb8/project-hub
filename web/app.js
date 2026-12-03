@@ -180,16 +180,18 @@ function viewTeam() {
   const T = today(), pe = ui.person && (ui.person === 'new' ? { id: 'new', name: '', email: '', role_id: '', kind: 'Employee', weekly_hours: 40, project_share: 0.8, start_date: T, end_date: null, access_level: 'none' } : P(ui.person));
   const row = x => {
     const c = compAt(x.id, T), on = activeOn(x, T), r = R(x.role_id);
-    return `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind)}${x.email ? ' · ' + esc(x.email) : ''}</small></td>
-      <td>${r ? esc(r.name) : '<span class="mut">No role</span>'}</td><td class="n">${+x.weekly_hours}</td><td class="n">${pct(x.project_share)}</td><td class="n">${Math.round(avail(x))} h</td>
-      <td class="n">${c ? money(tot(c)) : '<span class="mut">–</span>'}</td><td class="n">${c ? money(costRate(x, T)) + '/h' : '<span class="mut">–</span>'}</td>
+    return `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
+      <td class="wrapc">${r ? esc(r.name) : '<span class="mut">No role</span>'}</td>
+      <td class="n stk">${+x.weekly_hours} h<small>${pct(x.project_share)} for projects</small></td><td class="n">${Math.round(avail(x))} h</td>
+      <td class="n stk">${c ? money(tot(c)) + `<small>${money(costRate(x, T))}/h</small>` : '<span class="mut">–</span>'}</td>
       <td class="n">${r && db.rates[r.id] != null ? money(db.rates[r.id]) + '/h' : '<span class="mut">–</span>'}</td><td>${LEVELS[x.access_level]}</td>
       <td><span class="pill ${on ? 'active' : ''}">${on ? 'Active' : x.end_date && x.end_date < T ? 'Left ' + dlabel(x.end_date) : 'Starts ' + dlabel(x.start_date)}</span></td></tr>`;
   };
   const edit = pe ? personPanel(pe, T) : '';
   return `<div class="row spread"><div><h1>Team</h1><p class="sub">People, the hours they have for projects, what they cost and who can sign in. Admin only.</p></div><button class="primary" data-act="person" data-v="new">Add person</button></div>
-  <div class="panel"><div class="scroll"><table><thead><tr><th>Person</th><th>Role</th><th class="n">Hours / week</th><th class="n">For projects</th><th class="n">Per half-month</th><th class="n">Cost per year</th><th class="n">Cost rate</th><th class="n">Client rate</th><th>Access</th><th>Status</th></tr></thead>
-    <tbody>${db.people.map(row).join('') || '<tr><td colspan="10" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
+  <div class="panel"><div class="scroll"><table class="team"><thead><tr><th>Person</th><th>Role</th><th class="n">Hours / week</th><th class="n">Per half-month</th><th class="n">Cost per year</th><th class="n">Client rate</th><th>Access</th><th>Status</th></tr></thead>
+    <tbody>${db.people.map(row).join('') || '<tr><td colspan="8" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
+  <p class="note" style="margin:0">Under the hours is the share of time kept for projects, and under the yearly cost is the cost per hour. Click a person for their email, dates and cost history.</p>
   ${edit}
   ${rolesPanel()}`;
 }
