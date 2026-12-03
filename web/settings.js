@@ -12,8 +12,8 @@ async function load() {
   const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
   H.settings = {}; for (const r of data) H.settings[r.key] = typeof r.value === 'string' && isNaN(+r.value) ? r.value : +r.value;
   measured = null;
-  if (H.isAdmin()) { const m = await sb.rpc('overhead_measured'); measured = m.error ? { failed: true } : m.data;
-    const lr = await sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1); lastRun = lr.error || !lr.data ? null : lr.data[0] || null; }
+  if (H.isAdmin()) Promise.all([sb.rpc('overhead_measured'), sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1)]).then(([m, lr]) => { // only the Settings page shows these, so nothing else waits for them
+    measured = m.error ? { failed: true } : m.data; lastRun = lr.error || !lr.data ? null : lr.data[0] || null; if (location.hash === '#settings') H.render(); });
 }
 /* ---------- Slack reminders: off until an admin turns them on, with a one-person trial first ---------- */
 function remindersPanel() {

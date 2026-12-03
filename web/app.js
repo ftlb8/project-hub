@@ -97,7 +97,7 @@ async function start() {
   if (!me) { viewNoAccess(); return; }
   if (location.hash.includes('access_token') || !location.hash) history.replaceState(null, '', location.pathname + '#home');
   await loadTeam();
-  for (const p of Object.values(Hub.pages)) if (p.load) await p.load();
+  await Hub.reloadAll();
   render();
 }
 
@@ -306,5 +306,7 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; m
 // Shared with the page modules (quotes.js and the ones that follow).
 const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
-  reloadAll: async () => { for (const p of Object.values(Hub.pages)) if (p.load) await p.load(); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
+  reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
+    const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();
+    await Promise.all(Object.entries(P).filter(([k, p]) => k !== 'settings' && p.load).map(([, p]) => p.load())); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
 import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./deliveries.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
