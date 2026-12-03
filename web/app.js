@@ -178,6 +178,7 @@ function closeAsk() { const el = $('#ask'); if (el) el.remove(); asking = null; 
 
 function viewTeam() {
   const T = today(), pe = ui.person && (ui.person === 'new' ? { id: 'new', name: '', email: '', role_id: '', kind: 'Employee', weekly_hours: 40, project_share: 0.8, start_date: T, end_date: null, access_level: 'none' } : P(ui.person));
+  const left = x => !!x.end_date && x.end_date < T, current = db.people.filter(x => !left(x)), gone = db.people.filter(left).sort((a, b) => b.end_date.localeCompare(a.end_date)); // people who left get their own section, latest first
   const row = x => {
     const c = compAt(x.id, T), on = activeOn(x, T), r = R(x.role_id);
     return `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
@@ -190,9 +191,14 @@ function viewTeam() {
   const edit = pe ? personPanel(pe, T) : '';
   return `<div class="row spread"><div><h1>Team</h1><p class="sub">People, the hours they have for projects, what they cost and who can sign in. Admin only.</p></div><button class="primary" data-act="person" data-v="new">Add person</button></div>
   <div class="panel"><div class="scroll"><table class="team"><thead><tr><th>Person</th><th>Role</th><th class="n">Hours / week</th><th class="n">Per half-month</th><th class="n">Cost per year</th><th class="n">Client rate</th><th>Access</th><th>Status</th></tr></thead>
-    <tbody>${db.people.map(row).join('') || '<tr><td colspan="8" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
+    <tbody>${current.map(row).join('') || '<tr><td colspan="8" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
   <p class="note" style="margin:0">Under the hours is the share of time kept for projects, and under the yearly cost is the cost per hour. Click a person for their email, dates and cost history.</p>
   ${edit}
+  ${gone.length ? `<div class="panel" id="inactive-staff"><div class="hd"><h2>Inactive staff</h2><span class="note">${gone.length} ${gone.length === 1 ? 'person' : 'people'} who left</span><button class="sm" data-act="team-gone" aria-expanded="${!!ui.gone}">${ui.gone ? 'Hide' : 'Show'}</button></div>
+    ${ui.gone ? `<div class="scroll"><table class="team"><thead><tr><th>Person</th><th>Role</th><th>Left on</th><th>Started</th><th class="n">Hours / week</th></tr></thead>
+    <tbody>${gone.map(x => `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
+      <td class="wrapc">${R(x.role_id) ? esc(R(x.role_id).name) : '<span class="mut">No role</span>'}</td><td>${dlabel(x.end_date)}</td><td>${x.start_date ? dlabel(x.start_date) : '<span class="mut">–</span>'}</td><td class="n">${+x.weekly_hours} h</td></tr>`).join('')}</tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">They cannot sign in and do not count for capacity. Their time logs and costs stay in past figures. Click a person to see or change their details; clearing the end date brings them back.</p></div>` : ''}</div>` : ''}
   ${rolesPanel()}`;
 }
 
@@ -239,6 +245,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'signout') { await sb.auth.signOut(); session = null; me = null; history.replaceState(null, '', location.pathname); viewSignIn(); }
   else if (a === 'person') { ui.person = v || null; ui.mode = 'view'; ui.cost = false; render(); if (v) { const el = $('#person-edit'); if (el) el.scrollIntoView({ block: 'start' }); if (v === 'new' && $('#p-name')) $('#p-name').focus({ preventScroll: true }); } }
+  else if (a === 'team-gone') { ui.gone = !ui.gone; render(); }
   else if (a === 'person-edit') { ui.mode = 'edit'; ui.cost = false; render(); if ($('#p-name')) $('#p-name').focus({ preventScroll: true }); }
   else if (a === 'person-cancel') { ui.mode = 'view'; render(); }
   else if (a === 'cost-add') { ui.cost = true; render(); if ($('#cc-sal')) $('#cc-sal').focus({ preventScroll: true }); }
