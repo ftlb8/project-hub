@@ -294,3 +294,12 @@ button.sm.more{padding:3px 9px;font-size:15px;line-height:1.1}
 @media (max-width:900px){ .h-cols{grid-template-columns:minmax(0,1fr)} }
 .h-cols>.panel>.hd button.sm{margin-block:-3px} /* the small button must not make its title bar taller than the others */
 #h-late a.lnk{color:var(--warn)} /* late items read as attention, in the amber used for "watch" */
+
+/* Team: a person as saved facts, the form aligned on its inputs, and the confirmation list */
+.panel{scroll-margin-top:112px} /* so a panel scrolled into view is not hidden behind the sticky bar */
+.fields.pf{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));align-items:end} .fields.pf input,.fields.pf select{width:100%;box-sizing:border-box}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px 12px;margin:0}
+.facts dt{font-size:12px;font-weight:500;color:var(--muted)} .facts dd{margin:2px 0 0;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.chg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.chg li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline} .chg span{min-width:128px;color:var(--muted);font-size:13px} .chg s{color:var(--muted)} .chg b{color:var(--ink)}
+@media (max-width:900px){ .panel{scroll-margin-top:150px} }

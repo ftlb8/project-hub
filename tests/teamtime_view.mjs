@@ -60,6 +60,7 @@ check('where the time went: total = sum of entries (' + (m && m[2]) + ' vs ' + s
 check('where the time went: general and time off line', /General work and time off: \d+% of logged hours/.test(html));
 check('no editor when nobody is open', !/<input type="number"/.test(html) && count(html, /class="primary"/g) === 0);
 check('time categories panel', /Time categories/.test(html) && /Add category/.test(html) && /Active projects are loggable automatically/.test(html));
+check('time categories: saved rows, nothing open for editing, each with Edit and Deactivate or Reactivate', !/id="cat-name"|data-tt-cat=/.test(html) && (html.match(/data-act="tt-cat-edit"/g) || []).length === cats.length && (html.match(/data-act="tt-cat-active"/g) || []).length === cats.length);
 
 // drive the real click handler: open Chen (corrected) as admin
 await clickOn('tt-open', 'c');

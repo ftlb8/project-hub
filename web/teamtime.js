@@ -175,15 +175,24 @@ function viewWent(p) {
       <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">General work and time off: ${share(gen)} of logged hours</p></div>`;
   return `<div class="panel"><div class="hd"><h2>Where the time went</h2><span class="note">${plabel(p)}</span></div>${inner}</div>`;
 }
+// Time categories: saved rows that read as text. One row at a time opens for editing; a category is never deleted
+// (past logs point to it), only deactivated.
+let catEdit = null; // a category id, 'new', or null
+const TYPES = { general: 'General work', time_off: 'Time off' };
 function viewCats() {
-  const rows = D.cats.slice().sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name)).map(c => `<tr>
-    <td><input data-tt-cat="${c.id}" data-k="name" value="${esc(c.name)}" aria-label="Name" style="width:100%;min-width:200px"></td>
-    <td><select data-tt-cat="${c.id}" data-k="type" aria-label="Type"><option value="general" ${c.type === 'general' ? 'selected' : ''}>General work</option><option value="time_off" ${c.type === 'time_off' ? 'selected' : ''}>Time off</option></select></td>
-    <td><input data-tt-cat="${c.id}" data-k="description" value="${esc(c.description || '')}" aria-label="Description" style="width:100%;min-width:260px"></td>
-    <td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-tt-cat="${c.id}" data-k="active" ${c.active ? 'checked' : ''}> Active</label></td></tr>`).join('');
-  return `<div class="panel"><div class="hd"><h2>Time categories</h2><button class="sm" data-act="tt-addcat">Add category</button></div>
-    <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="mut">No categories yet.</td></tr>'}</tbody></table></div>
-    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Active projects are loggable automatically. A category that is switched off stays in past logs.</p></div></div>`;
+  const pill = c => c.active ? '<span class="pill ok">Active</span>' : '<span class="pill">Inactive</span>';
+  const form = c => `<tr><td><input id="cat-name" value="${esc(c ? c.name : '')}" placeholder="Category name" aria-label="Category name" style="width:100%;min-width:200px"></td>
+    <td><select id="cat-type" aria-label="Type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${(c ? c.type : 'general') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+    <td><input id="cat-desc" value="${esc(c ? c.description || '' : '')}" placeholder="What belongs here (optional)" aria-label="Description" style="width:100%;min-width:260px"></td>
+    <td>${c ? pill(c) : ''}</td>
+    <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="tt-cat-save">Save</button><button class="sm" data-act="tt-cat-cancel">Cancel</button></div></td></tr>`;
+  const row = c => catEdit === c.id ? form(c) : `<tr${c.active ? '' : ' class="mut"'}><td class="name"><b>${esc(c.name)}</b></td><td>${TYPES[c.type] || esc(c.type)}</td>
+    <td>${c.description ? esc(c.description) : '<span class="mut">–</span>'}</td><td>${pill(c)}</td>
+    <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm" data-act="tt-cat-edit" data-v="${c.id}">Edit</button><button class="sm" data-act="tt-cat-active" data-v="${c.id}">${c.active ? 'Deactivate' : 'Reactivate'}</button></div></td></tr>`;
+  const list = D.cats.slice().sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.sort - b.sort) || a.name.localeCompare(b.name)); // active first, inactive at the end
+  return `<div class="panel" id="cats-panel"><div class="hd"><h2>Time categories</h2><button class="sm" data-act="tt-cat-add" aria-expanded="${catEdit === 'new'}">Add category</button></div>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Description</th><th>Status</th><th></th></tr></thead><tbody>${catEdit === 'new' ? form(null) : ''}${list.map(row).join('') || (catEdit === 'new' ? '' : '<tr><td colspan="5" class="mut">No categories yet.</td></tr>')}</tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Active projects are loggable automatically. A category cannot be deleted, because past logs point to it: deactivate it and it leaves everyone's time form but stays in past logs.</p></div></div>`;
 }
 function view() {
   ensure(); ensureEditor();
@@ -214,15 +223,14 @@ async function save() {
   S.saving = false; if (error) return fail('Could not save the correction', error);
   toast('Correction saved'); S.ed = null; await H.reloadAll(); H.render();
 }
-async function saveCat(t) {
-  const id = t.dataset.ttCat, k = t.dataset.k; let patch;
-  if (k === 'name') { if (!t.value.trim()) { toast('A category needs a name'); H.render(); return; } patch = { name: t.value.trim() }; }
-  else if (k === 'description') patch = { description: t.value.trim() };
-  else if (k === 'type') patch = { type: t.value };
-  else patch = { active: t.checked };
-  const { error } = await sb.from('time_categories').update(patch).eq('id', id);
-  if (error) { fail(/unique|duplicate/.test(error.message || '') ? 'Another category already has that name' : 'Could not save the category', error); await H.reloadAll(); H.render(); return; }
-  toast('Saved'); await H.reloadAll(); H.render();
+async function saveCat() {
+  const name = ($('#cat-name').value || '').trim(), row = { name, type: $('#cat-type').value, description: ($('#cat-desc').value || '').trim() };
+  if (!name) { toast('A category needs a name'); $('#cat-name').focus(); return; }
+  const { error } = catEdit === 'new'
+    ? await sb.from('time_categories').insert({ ...row, active: true, sort: Math.max(0, ...D.cats.map(c => +c.sort || 0)) + 10 })
+    : await sb.from('time_categories').update(row).eq('id', catEdit);
+  if (error) return fail(/unique|duplicate/.test(error.message || '') ? 'Another category already has that name' : 'Could not save the category', error);
+  toast(catEdit === 'new' ? 'Category added' : 'Category saved'); catEdit = null; await H.reloadAll(); H.render();
 }
 document.addEventListener('click', async e => {
   const t = e.target.closest && e.target.closest('[data-act]'); if (!t || !/^tt-/.test(t.dataset.act) || !H.me) return; const a = t.dataset.act, v = t.dataset.v;
@@ -230,17 +238,21 @@ document.addEventListener('click', async e => {
   else if (a === 'tt-cancel') { S.open = null; S.ed = null; H.render(); }
   else if (a === 'tt-unit') { if (S.ed && !S.ed.hasLog && v !== S.ed.unit) { S.ed.unit = v; S.ed.vals = {}; H.render(); } }
   else if (a === 'tt-save') await save();
-  else if (a === 'tt-addcat') {
-    const { error } = await sb.from('time_categories').insert({ name: 'New category ' + (D.cats.length + 1), type: 'general', active: true, sort: Math.max(0, ...D.cats.map(c => +c.sort || 0)) + 10 });
-    if (error) return fail('Could not add the category', error);
-    await H.reloadAll(); H.render();
+  else if (a === 'tt-cat-add') { catEdit = catEdit === 'new' ? null : 'new'; H.render(); const f = $('#cat-name'); if (f && f.focus) f.focus(); }
+  else if (a === 'tt-cat-edit') { catEdit = v; H.render(); const f = $('#cat-name'); if (f && f.focus) f.focus(); }
+  else if (a === 'tt-cat-cancel') { catEdit = null; H.render(); }
+  else if (a === 'tt-cat-save') await saveCat();
+  else if (a === 'tt-cat-active') {
+    const c = D.cats.find(x => x.id === v); if (!c) return; const was = c.active;
+    const { error } = await sb.from('time_categories').update({ active: !was }).eq('id', v); if (error) return fail('Could not change the category', error);
+    toast(was ? 'Category deactivated. It stays in past logs' : 'Category reactivated'); await H.reloadAll(); H.render();
   }
 });
 document.addEventListener('change', async e => {
   const t = e.target; if (!H.me) return;
   if (t.dataset.ttPer !== undefined) { if (t.value !== S.period) { S.period = t.value; S.open = null; S.ed = null; H.render(); } }
-  else if (t.dataset.ttCat !== undefined) await saveCat(t);
 });
+document.addEventListener('keydown', e => { if (!catEdit || !H.me || !e.target.closest || !e.target.closest('#cats-panel')) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveCat(); } else if (e.key === 'Escape') { catEdit = null; H.render(); } });
 document.addEventListener('input', e => {
   const t = e.target, k = t.dataset && t.dataset.ttIn; if (k === undefined || !H.me || !S.ed) return;
   S.ed.vals[k] = t.value; refresh();

@@ -14,7 +14,7 @@ const T = {
   roles: [['r1', 'Research Lead', true], ['r2', 'Senior Researcher', true], ['r3', 'Program Manager', true], ['r4', 'Engineer', true], ['r5', 'Legacy Analyst', false]].map(([id, name, active]) => ({ id, name, active })),
   role_rates: [['r1', 220], ['r2', 180], ['r3', 150], ['r5', 120]].map(([role_id, client_rate]) => ({ role_id, client_rate })),
   people: [['a', 'Sample Person', 'admin', 'r3'], ['o', 'Olu Adeyemi', 'owner', 'r1'], ['b', 'Bea Novak', 'coord', 'r2'], ['d', 'Dev Rao', 'coord', 'r2']].map(([id, name, access_level, role_id]) => ({ id, name, access_level, role_id, email: id + '@example.org', weekly_hours: 40, start_date: '2025-01-01', end_date: null })),
-  comp_history: [],
+  comp_history: [{ id: 'k1', person_id: 'o', effective_from: '2025-01-01', salary: 120000, benefits: 18000, other: 2000 }, { id: 'k2', person_id: 'o', effective_from: '2026-07-01', salary: 130000, benefits: 19000, other: 2000 }],
 };
 let n = 0;
 function chain(name) {
