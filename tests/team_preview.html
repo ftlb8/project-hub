@@ -38,8 +38,54 @@ function chain(name) {
 // as in the real database: a person's role lives in its own admin-only table, and people carry a team
 T.person_roles = T.people.filter(p => p.role_id).map(p => ({ id: p.id, role_id: p.role_id }));
 T.people.forEach((p, i) => { delete p.role_id; p.team_id = ['t3', 't1', 't1', 't2', null, 't2'][i] ?? null; });
+// A client quote with two extra scenarios, to look at the scenario table in the quote editor and on the project page.
+const QP = 'aaaaaaaa-0000-4000-8000-000000000002';
+T.clients = [{ id: 'c1', name: 'Harbour Authority', type: 'client', created_by: 'a' }];
+T.projects.push({ id: QP, code: 'P-002', name: 'Port Congestion Outlook', type: 'client', client_id: 'c1', stage: 'quote', owner_id: 'a', start_date: '2027-01-01', end_date: '2027-04-30', description: 'Quarterly forecasts of port congestion.', scenario_name: '', created_at: '2026-11-20T00:00:00Z' });
+T.budget_versions = [{ id: 'v1', project_id: QP, kind: 'quote', is_current: true, is_baseline: false, indirect_pct: 0.1, created_at: '2026-12-01T10:00:00Z' }];
+T.version_money = [{ version_id: 'v1', price: 96000 }];
+T.project_money = [{ project_id: QP, indirect_pct: 0.1, adjustment_pct: 0, target_price: null, contracted_price: null }];
+T.payments = [{ id: 'y1', project_id: QP, label: 'On signing', service_amount: 48000, pass_amount: 0, due_date: '2027-01-15', sort: 0 }];
+T.staff_lines = [{ id: 'l1', version_id: 'v1', project_id: QP, person_id: 'o', role_id: null, hours: 200, note: 'Leads the forecasting', manual: false, sort: 0, staff_line_periods: [] },
+  { id: 'l2', version_id: 'v1', project_id: QP, person_id: 'b', role_id: null, hours: 160, note: 'Question writing', manual: false, sort: 1, staff_line_periods: [] }];
+T.pro_lines = [{ id: 'f1', version_id: 'v1', label: 'Pro forecasters', forecasters: 6, hours_each: 20, rate: 60, note: '', sort: 0 }];
+T.cost_lines = [{ id: 'k1', version_id: 'v1', category: 'travel', label: 'Site visit', amount: 4000, treatment: 'markup', note: '', sort: 0 }];
+const scope = (hours, extra) => ({ start_date: '2027-01-01', end_date: extra ? '2027-06-30' : '2027-04-30', description: 'Quarterly forecasts of port congestion.',
+  staff: [{ person_id: 'o', role_id: '', hours: hours[0], note: 'Leads the forecasting', manual: false }, { person_id: 'b', role_id: '', hours: hours[1], note: 'Question writing', manual: false }].concat(extra ? [{ person_id: '', role_id: 'r4', hours: 120, note: 'Dashboard', manual: false }] : []),
+  pro: [{ label: 'Pro forecasters', forecasters: extra ? 10 : 4, hours_each: 20, rate: 60, note: '' }], costs: extra ? [{ category: 'travel', label: 'Site visit', amount: 4000, treatment: 'markup', note: '' }, { category: 'compute', label: 'Model runs', amount: 6000, treatment: 'markup', note: '' }] : [] });
+T.quote_scenarios = [{ id: 's1', project_id: QP, name: 'Smaller scope', scope: scope([120, 100], false), created_at: '2026-12-02T10:00:00Z' }, { id: 's2', project_id: QP, name: 'With dashboard', scope: scope([240, 200], true), created_at: '2026-12-03T10:00:00Z' }];
+T.quote_scenario_money = [{ scenario_id: 's1', money: { indirect_pct: '0.1', adjustment_pct: '0', target_price: '', payments: [] } }, { scenario_id: 's2', money: { indirect_pct: '0.1', adjustment_pct: '0.1', target_price: '', payments: [] } }];
+// Stand-ins for the database functions, with round made-up rates: every hour costs 80 and is charged at 170.
+const tot = pl => { const h = (pl.staff || []).reduce((a, l) => a + (+l.hours || 0), 0), pro = (pl.pro || []).reduce((a, x) => a + x.forecasters * x.hours_each * x.rate, 0), mk = (pl.costs || []).reduce((a, x) => a + (+x.amount || 0), 0),
+    sp = h * 170, sc = h * 80, ind = +(pl.indirect_pct || .1), budget = (sp + pro + mk) * (1 + ind), sug = budget * (1 + (+pl.adjustment_pct || 0)), price = +pl.target_price || sug, oh = sc * .3 + (pro + mk) * .1, own = sc + pro + mk + oh;
+  return { hours: h, pro, markup: mk, pass: 0, rates_as_of: '2026-12-04', staff_price: sp, staff_cost: sc, indirect: (sp + pro + mk) * ind, budget, suggested: sug, price, overhead: oh, own, margin: price - own }; };
+const mainPl = () => ({ staff: T.staff_lines.filter(l => l.version_id === T.budget_versions.find(v => v.is_current).id), pro: T.pro_lines, costs: T.cost_lines, indirect_pct: T.project_money[0].indirect_pct, adjustment_pct: T.project_money[0].adjustment_pct, target_price: T.project_money[0].target_price });
+const RPC = {
+  preview_budget: ({ payload }) => tot(payload),
+  scenario_totals: () => [{ id: null, totals: tot(mainPl()) }, ...T.quote_scenarios.map(x => ({ id: x.id, totals: tot({ ...x.scope, ...T.quote_scenario_money.find(m => m.scenario_id === x.id).money }) }))],
+  scenario_save: ({ p_project, p_id, p_name, p_payload: pl }) => { const sc = { start_date: pl.start_date, end_date: pl.end_date, description: pl.description, staff: pl.staff, pro: pl.pro, costs: pl.costs }, mo = { indirect_pct: pl.indirect_pct, adjustment_pct: pl.adjustment_pct, target_price: pl.target_price, payments: pl.payments };
+    if (p_id) { Object.assign(T.quote_scenarios.find(x => x.id === p_id), { name: p_name, scope: sc }); T.quote_scenario_money.find(m => m.scenario_id === p_id).money = mo; return p_id; }
+    const id = 's' + Date.now(); T.quote_scenarios.push({ id, project_id: p_project, name: p_name, scope: sc, created_at: new Date().toISOString() }); T.quote_scenario_money.push({ scenario_id: id, money: mo }); return id; },
+  scenario_rename: ({ p_id, p_name }) => { if (p_id) T.quote_scenarios.find(x => x.id === p_id).name = p_name; else T.projects.find(x => x.id === QP).scenario_name = p_name; return null; },
+  scenario_delete: ({ p_id }) => { T.quote_scenarios = T.quote_scenarios.filter(x => x.id !== p_id); return null; },
+  scenario_make_main: ({ p_id }) => { const s = T.quote_scenarios.find(x => x.id === p_id), p = T.projects.find(x => x.id === QP), old = p.scenario_name || 'Base', m = mainPl();
+    const oldScope = { start_date: p.start_date, end_date: p.end_date, description: p.description, staff: m.staff.map(l => ({ person_id: l.person_id || '', role_id: l.role_id || '', hours: l.hours, note: l.note, manual: false })), pro: m.pro.map(x => ({ ...x })), costs: m.costs.map(x => ({ ...x })) };
+    T.staff_lines = s.scope.staff.map((l, i) => ({ id: 'm' + i + Date.now(), version_id: 'v1', project_id: QP, person_id: l.person_id || null, role_id: l.role_id || null, hours: l.hours, note: l.note, manual: false, sort: i, staff_line_periods: [] }));
+    T.pro_lines = s.scope.pro.map(x => ({ ...x, version_id: 'v1' })); T.cost_lines = s.scope.costs.map(x => ({ ...x, version_id: 'v1' })); Object.assign(p, { start_date: s.scope.start_date, end_date: s.scope.end_date, scenario_name: s.name });
+    s.name = old; s.scope = oldScope; return null; },
+  save_budget: () => QP,
+  project_hours: () => [],
+  // enough of a project summary for the project page of the quote to draw
+  projects_overview: () => { const st = T.projects.find(x => x.id === QP).stage, t = tot(mainPl());
+    return [{ project_id: QP, stage: st, internal: false, started: st === 'active' || st === 'completed', hours_assumed: true, current_version: 'v1', baseline_version: 'v1', reforecast: false, hours: t.hours, actual_hours: 0, remaining_hours: t.hours,
+      pro: { budget: t.pro, actual: 0, forecast: t.pro }, markup: { budget: t.markup, actual: 0, forecast: t.markup }, pass: { budget: 0, actual: 0, forecast: 0 }, elapsed: 0, consumed: 0, health: null,
+      lines: T.staff_lines.map(l => ({ id: l.id, person_id: l.person_id, role_id: l.role_id, note: l.note, hours: l.hours, manual: false, actual_hours: 0, remaining_hours: l.hours })),
+      versions: [{ id: 'v1', kind: 'quote', note: '', created_at: '2026-12-01T10:00:00Z', is_current: true, is_baseline: false, by: 'Sample Person', hours: t.hours, budget: t.budget, price: t.price, margin: t.margin }],
+      price: t.price, contracted: false, suggested: t.suggested, budget: t.budget, staff_price: t.staff_price, staff_cost: t.staff_cost, indirect: t.indirect, indirect_pct: .1, own: t.own, overhead: t.overhead, oh_staff_pct: .3, oh_other_pct: .1, over: 0,
+      base: { price: t.price, staff_cost: t.staff_cost, pro: t.pro, markup: t.markup, pass: 0, indirect: t.indirect, overhead: t.overhead, own: t.own, margin: t.margin }, actual: { staff_cost: 0, staff_price: 0, indirect: 0, overhead: 0, own: 0, cost: 0 }, forecast: { staff_cost: t.staff_cost, indirect: t.indirect, overhead: t.overhead, own: t.own, margin: t.margin } }]; },
+};
 window.CONFIG = { url: 'x', key: 'x' };
-window.supabase = { createClient: () => ({ from: chain, rpc: () => Promise.resolve({ data: [], error: null }),
+window.supabase = { createClient: () => ({ from: chain, rpc: (n, args) => Promise.resolve({ data: RPC[n] ? RPC[n](args || {}) : [], error: null }),
   auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: 'a.longer.address@example.org' } } } }), onAuthStateChange: () => {}, signOut: () => Promise.resolve() } }) };
 if (!location.hash) location.hash = '#team';
 </script>

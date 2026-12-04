@@ -43,7 +43,15 @@ async function load() {
   ov = {}; for (const s of o.data || []) ov[s.project_id] = s;
   pays = p.data || []; det = { id: null };
 }
+// Totals of the project's scenarios, for the comparison table. Live while it is a quote, frozen afterwards.
+async function scTotals(id) {
+  if (!H.scn || !H.scn.of(id).length) return null; const { data, error } = await sb.rpc('scenario_totals', { p_project: id });
+  if (error) { console.error(error); return null; } return Object.fromEntries((Array.isArray(data) ? data : []).map(x => [x.id || 'main', x.totals || {}]));
+}
 async function loadDetail(id) {
+  const scn = await scTotals(id); await loadDetail2(id); det.scn = scn;
+}
+async function loadDetail2(id) {
   const s = ov[id], keep = det.id === id ? det.extra : []; if (!s || !s.current_version) { det = { id, pro: [], costs: [], actual: [], money: {}, hours: [], plan: {}, extra: [], typed: {} }; return; }
   const [pl, cl, ac, mo, ...hx] = await Promise.all([
     sb.from('pro_lines').select('*').eq('version_id', s.current_version).order('sort'),
@@ -104,6 +112,23 @@ function viewList() {
 }
 
 /* ---------- project page ---------- */
+// Scenarios of a quote, side by side. On an open quote each one opens in the editor; afterwards they are a record of what was considered.
+function scenariosPanel(p, int) {
+  const X = H.scn, list = X ? X.of(p.id) : []; if (!list.length) return '';
+  const open = p.stage === 'quote', ids = [...(open ? ['main'] : []), ...list.map(x => x.id)], nm = id => id === 'main' ? X.mainName(p) : list.find(x => x.id === id).name;
+  const head = ids.map(id => `<th class="n ${id === 'main' ? 'on' : ''}">${open ? `<button class="linkb" data-act="p-edit" data-m="revise" data-v="${p.id}" data-scn="${id === 'main' ? '' : id}">${esc(nm(id))}</button>` : `<b>${esc(nm(id))}</b>`}<small>${id === 'main' ? 'Main' : ''}</small></th>`).join('');
+  const who = l => l.person_id ? pname(l.person_id) : ((H.R(l.role_id) || {}).name || 'Role') + ' (role)';
+  const lines = x => { const sc = x.scope || {}, st = (sc.staff || []).filter(l => +l.hours > 0), pro = sc.pro || [], co = sc.costs || [];
+    return `<details class="note" style="padding:0 16px 12px"><summary style="cursor:pointer">What “${esc(x.name)}” contained</summary><table style="margin-top:8px"><tbody>
+      ${st.map(l => `<tr><td>${esc(who(l))}</td><td class="wrapc">${esc(l.note || '')}</td><td class="n">${hrs(+l.hours)}</td></tr>`).join('')}
+      ${pro.map(f => `<tr><td>${esc(f.label || 'Pro forecasters')}</td><td class="wrapc">${+f.forecasters} × ${+f.hours_each} h at ${money(f.rate)}/h</td><td class="n">${money(f.forecasters * f.hours_each * f.rate)}</td></tr>`).join('')}
+      ${co.map(e => `<tr><td>${esc(e.label || CATS[e.category])}</td><td class="wrapc">${esc(e.note || '')}</td><td class="n">${money(e.amount)}</td></tr>`).join('')}
+      ${st.length + pro.length + co.length ? '' : '<tr><td class="mut">Nothing in it.</td></tr>'}</tbody></table></details>`; };
+  return `<div class="panel" id="scn"><div class="hd"><h2>Scenarios</h2><span class="note">${open ? 'Only the main one counts for Capacity and Schedule, and becomes the project when the quote is won'
+    : (p.stage === 'lost' ? 'The quote was lost' : 'The project was won') + ' with “' + esc(X.mainName(p)) + '”. These are the other scenarios, as they stood that day'}</span></div>
+    <div class="scroll"><table class="scn"><thead><tr><th></th>${head}</tr></thead><tbody>${X.rows(ids, id => (det.scn || {})[id], id => id === 'main' ? [p.start_date, p.end_date] : X.dates(id), 'main', int)}</tbody></table></div>
+    ${open ? '' : list.map(lines).join('')}</div>`;
+}
 function viewProject(id) {
   const p = D().projects.find(x => x.id === id), s = ov[id];
   if (!p || !s) return `<div class="panel"><div class="hd"><h2>Not available</h2></div><div class="bd"><p class="sub">This project does not exist, or it is not one you own or coordinate.</p><a class="back" href="#projects">← Projects</a></div></div>`;
@@ -185,7 +210,7 @@ function viewProject(id) {
     <thead><tr><th>Line</th><th>Category</th><th>Notes</th><th>Treatment</th><th class="n">Budget</th></tr></thead><tbody>
     ${det.pro.map(x => `<tr><td>${esc(x.label || 'Pro forecasters')}</td><td>Pro forecasters</td><td class="wrapc">${+x.forecasters} × ${+x.hours_each} h at ${money(x.rate)}/h${x.note ? '. ' + esc(x.note) : ''}</td><td>${int ? 'At cost' : 'Marked up'}</td><td class="n">${money(x.forecasters * x.hours_each * x.rate)}</td></tr>`).join('')}
     ${det.costs.map(e => `<tr><td>${esc(e.label || CATS[e.category])}</td><td>${CATS[e.category]}</td><td class="wrapc">${esc(e.note || '')}</td><td>${int ? 'At cost' : e.treatment === 'pass' ? 'Pass-through' : 'Marked up'}</td><td class="n">${money(e.amount)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-  ${hoursPanel(p, s)}${costs}
+  ${hoursPanel(p, s)}${costs}${scenariosPanel(p, int)}
   <div class="panel"><div class="hd"><h2>Budget history</h2><span class="note">${st ? 'The original budget is the baseline. Reforecasts sit beside it' : 'Every saved quote is kept'}</span></div><div class="scroll"><table>
     <thead><tr><th>Version</th><th>Saved</th><th class="n">Hours</th>${m ? `<th class="n">Budget</th><th class="n">Price</th>${int ? '' : '<th class="n">Margin</th>'}` : ''}<th>Saved by</th><th>Note</th></tr></thead>
     <tbody>${s.versions.map((v, i) => `<tr><td>${v.kind === 'quote' && i > 0 ? 'Revised quote' : v.kind === 'original' && !v.is_baseline ? 'Original budget (replaced)' : KIND[v.kind]}${v.is_current && s.versions.length > 1 ? ' <span class="mut">· current</span>' : ''}</td><td>${tlabel(v.created_at)}</td><td class="n">${hrs(v.hours)}</td>
@@ -245,7 +270,7 @@ document.addEventListener('click', async e => {
   if (a === 'p-filter') { filter = v; H.render(); }
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
-  else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m)) H.go('quotes'); }
+  else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m, t.dataset.scn)) H.go('quotes'); }
   else if (a === 'p-stage') {
     const p = D().projects.find(x => x.id === v), sp = $('#signed-price'), price = sp && +sp.value > 0 ? +sp.value : null;
     let res;

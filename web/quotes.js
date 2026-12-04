@@ -3,10 +3,10 @@
 const H = window.Hub, { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK } = H;
 
 /* ---------- state ---------- */
-const q = { clients: [], programmes: [], projects: [], coords: [], cap: [], versions: [], vmoney: {} };
+const q = { clients: [], programmes: [], projects: [], coords: [], cap: [], versions: [], vmoney: {}, scenarios: [], smoney: {} };
 H.data = q;
 H.period = { pi: (...a) => pi(...a), pOf: (...a) => pOf(...a), endP: (...a) => endP(...a), phead: (...a) => phead(...a) };
-let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0, saving = false;
+let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0, saving = false, stot = null; // stot: totals of every scenario of the quote that is open
 
 const seesMoney = () => H.me.access_level !== 'coord';
 const ownerLevel = p => ['admin', 'padmin', 'owner'].includes(p.access_level);
@@ -47,12 +47,15 @@ async function load() {
     sb.from('version_money').select('version_id,price'),
     sb.from('programmes').select('*').order('name'),
     sb.from('programme_contracts').select('programme_id,contract_url'), // the database returns only the links this person may see
+    sb.from('quote_scenarios').select('*').order('created_at'),
+    sb.from('quote_scenario_money').select('scenario_id,money'), // empty for coordinators
   ]);
   for (const r of res) if (r.error) { fail('Could not load quotes', r.error); return; }
   q.clients = res[0].data; q.projects = res[1].data; q.coords = res[2].data; q.cap = res[3].data || []; q.versions = res[4].data;
   q.vmoney = {}; for (const m of res[5].data) q.vmoney[m.version_id] = +m.price;
   const links = Object.fromEntries((res[7].data || []).map(c => [c.programme_id, c.contract_url]));
   q.programmes = (res[6].data || []).map(g => ({ ...g, contract_url: links[g.id] || '' }));
+  q.scenarios = res[8].data || []; q.smoney = Object.fromEntries((res[9].data || []).map(m => [m.scenario_id, m.money || {}]));
 }
 const blank = type => ({ mode: 'new', project_id: '', name: '', type: type || 'client', client: '', newClient: '', owner: ownerLevel(H.me) ? H.me.id : '',
   coord: H.me.access_level === 'coord' ? [H.me.id] : [], start: '', end: '', desc: '', followOn: '', indirect: H.settings.default_indirect_pct ?? 0.10, adj: 0, target: '', contracted: 0,
@@ -77,6 +80,94 @@ async function openDraft(p, mode) {
     payments: (pays.data || []).map(x => ({ label: x.label, service: +x.service_amount, pass: +x.pass_amount, due: x.due_date || '' })), reason: '', dirty: false };
   return true;
 }
+/* ---------- scenarios ----------
+   A quote can hold several scenarios. The quote itself is the main one (d.scn is null); the others are stored whole
+   and count for nothing until one is made the main one. */
+const scOf = pid => q.scenarios.filter(x => x.project_id === pid);
+const mainName = p => (p && p.scenario_name) || 'Base';
+const scName = d => d.scn ? (q.scenarios.find(x => x.id === d.scn) || {}).name || 'Scenario' : mainName(q.projects.find(x => x.id === d.project_id));
+function applyScenario(d, s) { // puts a stored scenario onto a draft of its project
+  const sc = s.scope || {}, mo = q.smoney[s.id] || {};
+  d.scn = s.id; d.start = sc.start_date || d.start; d.end = sc.end_date || d.end; d.desc = sc.description ?? '';
+  d.staffing = (sc.staff || []).map(l => ({ person_id: l.person_id || null, role_id: l.role_id || null, hours: +l.hours || 0, note: l.note || '', dist: l.manual && l.periods ? Object.fromEntries(Object.entries(l.periods).map(([k, v]) => [k, +v])) : null }));
+  d.pro = (sc.pro || []).map(x => ({ label: x.label, n: +x.forecasters || 0, hours: +x.hours_each || 0, rate: +x.rate || 0, note: x.note || '' }));
+  d.expenses = (sc.costs || []).map(e => ({ cat: e.category, label: e.label, amount: +e.amount || 0, type: e.treatment, note: e.note || '' }));
+  if (seesMoney()) { if (mo.indirect_pct != null && mo.indirect_pct !== '') d.indirect = +mo.indirect_pct; d.adj = +mo.adjustment_pct || 0; d.target = mo.target_price == null || mo.target_price === '' ? '' : +mo.target_price;
+    d.payments = (mo.payments || []).map(x => ({ label: x.label, service: +x.service_amount || 0, pass: +x.pass_amount || 0, due: x.due_date || '' })); }
+  d.dirty = false;
+}
+async function loadScTotals(pid) {
+  const { data, error } = await sb.rpc('scenario_totals', { p_project: pid }); if (error) { console.error(error); return; }
+  if (!draft || draft.project_id !== pid) return; stot = Object.fromEntries((Array.isArray(data) ? data : []).map(x => [x.id || 'main', x.totals || {}])); paintScn();
+}
+async function switchTo(v) { // opens the main quote ('main') or one of its scenarios in the editor
+  const p = q.projects.find(x => x.id === (draft && draft.project_id)); if (!p) return; const s = v === 'main' ? null : q.scenarios.find(x => x.id === v);
+  totals = null; if (!await openDraft(p, 'revise')) return; if (s) applyScenario(draft, s);
+  loadScTotals(p.id); if (location.hash === '#quotes') H.render(); else H.go('quotes');
+}
+const scnPanel = d => { // the comparison table at the top of the editor; its figures are filled in by paintScn
+  const p = q.projects.find(x => x.id === d.project_id), list = scOf(d.project_id), M = seesMoney(), cur = d.scn || 'main';
+  const cols = [['main', mainName(p)], ...list.map(x => [x.id, x.name])];
+  const head = cols.map(([id, nm]) => `<th class="n ${id === cur ? 'on' : ''}">${id === cur ? `<b>${esc(nm)}</b>` : `<button class="linkb" data-act="scn-open" data-v="${id}">${esc(nm)}</button>`}<small>${id === 'main' ? 'Main' : ''}${id === 'main' && id === cur ? ' · ' : ''}${id === cur ? 'on screen' : ''}</small></th>`).join('');
+  return `<div class="panel" id="scn"><div class="hd"><h2>Scenarios</h2><button data-act="scn-add">Add scenario</button></div>
+    ${list.length ? `<div class="scroll"><table class="scn"><thead><tr><th></th>${head}</tr></thead><tbody id="scn-body"></tbody></table></div>
+    <div class="bd row" style="border-top:1px solid var(--line);gap:8px"><span class="note" style="margin-right:auto">Only the main scenario counts for Capacity and Schedule, and it becomes the project when the quote is won.</span>
+      <button class="sm" data-act="scn-rename">Rename “${esc(scName(d))}”</button>${d.scn && M ? '<button class="sm" data-act="scn-main">Make it the main one</button><button class="sm" data-act="scn-del">Delete it</button>' : ''}</div>`
+    : `<div class="bd"><p class="note" style="margin:0">Try a different scope, team or price beside this quote without changing it. Scenarios are for pricing only: the quote on screen stays the main one, the one that counts for Capacity and becomes the project when it is won.</p></div>`}</div>`;
+};
+// The rows of the comparison table: one column per id, figures from T(id), dates from dates(id). Also used by the project page.
+function scnRows(ids, T, dates, cur, int) {
+  const M = seesMoney(), n = (t, k) => +t[k] || 0, other = t => n(t, 'pro') + n(t, 'markup') + n(t, 'pass');
+  const row = (label, f, cls) => `<tr class="${cls || ''}"><td>${label}</td>${ids.map(id => { const t = T(id); return `<td class="n ${id === cur ? 'on' : ''}">${t ? f(t, id) : '…'}</td>`; }).join('')}</tr>`;
+  return `<tr><td>Dates</td>${ids.map(id => { const [a, b] = dates(id); return `<td class="n ${id === cur ? 'on' : ''}">${a && b ? usd(a) + ' to ' + usd(b) : '–'}</td>`; }).join('')}</tr>`
+    + row('Staff hours', t => hrs(n(t, 'hours')))
+    + (!M ? row('Pro forecasters', t => money(n(t, 'pro'))) + row('Other costs', t => money(n(t, 'markup') + n(t, 'pass')))
+      : int ? row('Staff time at cost', t => money(n(t, 'staff_price'))) + row('Pro forecasters and other costs', t => money(other(t))) + row('Total budget', t => `<b>${money(n(t, 'budget'))}</b>`, 'total')
+      : row('Our staff cost', t => money(n(t, 'staff_cost'))) + row('Pro forecasters and other costs', t => money(other(t))) + row('Total cost, with overhead', t => money(n(t, 'own')))
+        + row('Price', t => `<b>${money(n(t, 'price'))}</b>`, 'total') + row('Margin', t => { const pr = n(t, 'price'), mg = n(t, 'margin'); return `<span class="${mg < 0 ? 'neg' : pr && mg / pr >= .25 ? 'pos' : ''}">${pr ? pct(mg / pr) : '–'} · ${money(mg)}</span>`; }));
+}
+const scDates = id => { const sc = (q.scenarios.find(x => x.id === id) || {}).scope || {}; return [sc.start_date, sc.end_date]; };
+function paintScn() {
+  const el = $('#scn-body'), d = draft; if (!el || !d) return; const p = q.projects.find(x => x.id === d.project_id), cur = d.scn || 'main';
+  el.innerHTML = scnRows(['main', ...scOf(d.project_id).map(x => x.id)], id => id === cur && totals ? totals : (stot || {})[id],
+    id => id === cur ? [d.start, d.end] : id === 'main' ? [p.start_date, p.end_date] : scDates(id), cur, d.type === 'internal');
+}
+H.scn = { of: scOf, mainName, rows: scnRows, dates: scDates };
+// Small dialogs for scenarios. They are added on top of the page, so what is typed in the editor stays as it is.
+function closeDlg() { const el = $('#scn-dlg'); if (el) el.remove(); }
+function dlg(title, body, yes, act) {
+  closeDlg(); $('#app').insertAdjacentHTML('beforeend', `<div class="modal" id="scn-dlg"><div class="panel"><div class="hd"><h2>${title}</h2></div><div class="bd stack" style="gap:14px">${body}
+    <div class="row"><button class="primary" data-act="${act}">${yes}</button><button data-act="scn-cancel">Cancel</button></div></div></div></div>`);
+  const i = $('#scn-name'); if (i) { i.focus(); i.select && i.select(); }
+}
+async function scnDo(a, v) {
+  const d = draft, p = q.projects.find(x => x.id === d.project_id), nm = () => (($('#scn-name') || {}).value || '').trim();
+  if (a === 'scn-open') { if (v === (d.scn || 'main')) return; if (d.dirty) { leave = 'scn:' + v; H.render(); } else await switchTo(v); }
+  else if (a === 'scn-cancel') closeDlg();
+  else if (a === 'scn-add') dlg('Add a scenario', `<label class="f">Name<input id="scn-name" data-role="scn" maxlength="60" placeholder="e.g. Smaller scope"></label>
+    <div><span class="note">Start from</span><div class="row" style="gap:6px;margin-top:4px"><button data-act="scn-from" data-v="copy" aria-pressed="true">A copy of what is on screen</button><button data-act="scn-from" data-v="empty" aria-pressed="false">Empty</button></div></div>
+    <p class="note" style="margin:0">${d.dirty ? 'The changes on screen that are not saved yet go into the new scenario only. “' + esc(scName(d)) + '” stays as it was last saved.' : 'The new scenario opens right away. It counts for nothing until you make it the main one.'}</p>`, 'Add scenario', 'scn-create');
+  else if (a === 'scn-from') document.querySelectorAll('#scn-dlg [data-act="scn-from"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  else if (a === 'scn-create') {
+    if (!nm()) { toast('Give the scenario a name'); $('#scn-name').focus(); return; } if (!periods(d).length) { toast('Set a start and an end date first'); return; }
+    const empty = ($('#scn-dlg [data-act="scn-from"][aria-pressed="true"]') || {}).dataset.v === 'empty', pl = payloadOf(d); if (empty) { pl.staff = []; pl.pro = []; pl.costs = []; pl.payments = []; pl.target_price = ''; }
+    const { data: id, error } = await sb.rpc('scenario_save', { p_project: d.project_id, p_id: null, p_name: nm(), p_payload: pl }); if (error) { fail('Could not add the scenario', error); return; }
+    closeDlg(); toast('Scenario added'); await load(); await switchTo(id);
+  }
+  else if (a === 'scn-rename') dlg('Rename scenario', `<label class="f">Name<input id="scn-name" data-role="scn" maxlength="60" value="${esc(scName(d))}"></label>`, 'Rename', 'scn-rename-go');
+  else if (a === 'scn-rename-go') {
+    if (!nm()) { toast('Give the scenario a name'); $('#scn-name').focus(); return; } const name = nm();
+    const { error } = await sb.rpc('scenario_rename', { p_project: d.project_id, p_id: d.scn || null, p_name: name }); if (error) { fail('Could not rename the scenario', error); return; }
+    if (d.scn) q.scenarios.find(x => x.id === d.scn).name = name; else p.scenario_name = name; closeDlg(); toast('Renamed'); H.render();
+  }
+  else if (a === 'scn-main') { if (d.dirty) { toast('Save or cancel your changes first'); return; }
+    dlg('Make “' + esc(scName(d)) + '” the main scenario?', `<ul class="chg"><li>It becomes the quote: its hours feed Capacity and Schedule, and its price and dates show in the lists.</li><li>Its payment schedule replaces the current one.</li><li>“${esc(mainName(p))}” is kept as a scenario, so you can switch back.</li></ul>`, 'Make it the main one', 'scn-main-go'); }
+  else if (a === 'scn-main-go') { const { error } = await sb.rpc('scenario_make_main', { p_id: d.scn }); if (error) { fail('Could not change the main scenario', error); return; }
+    closeDlg(); toast('Main scenario changed'); draft.dirty = false; await H.reloadAll(); await switchTo('main'); }
+  else if (a === 'scn-del') dlg('Delete “' + esc(scName(d)) + '”?', '<p class="sub" style="margin:0">The scenario is removed for good. The quote and its other scenarios are not affected.</p>', 'Delete scenario', 'scn-del-go');
+  else if (a === 'scn-del-go') { const { error } = await sb.rpc('scenario_delete', { p_id: d.scn }); if (error) { fail('Could not delete the scenario', error); return; }
+    closeDlg(); toast('Scenario deleted'); draft.dirty = false; await load(); await switchTo('main'); }
+}
 const payloadOf = d => ({ mode: d.mode, project_id: d.project_id, name: d.name, type: d.type, client_id: d.client === '__new' ? '' : d.client, new_client_name: d.client === '__new' ? d.newClient : '',
   owner_id: d.owner, coordinators: d.coord, start_date: d.start, end_date: d.end, description: d.desc, follow_on_of: d.followOn,
   indirect_pct: String(d.indirect), adjustment_pct: String(d.adj), target_price: d.target === '' || d.target == null ? '' : String(d.target), note: d.reason,
@@ -93,7 +184,7 @@ function viewHome() {
   <div class="panel"><div class="hd"><h2>Open quotes</h2><span class="note">Still open, so the quote and the price can be revised</span></div><div class="scroll"><table>
     <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
     ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
-      return `<tr><td class="name"><b>${esc(p.name)}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
+      return `<tr><td class="name"><b>${esc(p.name)}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
       ${M ? `<td class="n">${p.type === 'internal' || price == null ? '–' : money(price)}</td>` : ''}<td>${v ? dlabel(v.created_at.slice(0, 10)) : '–'}</td>
       <td class="n"><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
 }
@@ -119,18 +210,20 @@ function viewBuilder() {
   const sibs = q.projects.filter(x => x.type !== 'internal' && d.client && x.client_id === d.client && x.id !== d.project_id);
   const owners = H.db.people.filter(x => (H.activeOn(x, T) && ownerLevel(x)) || x.id === d.owner);
   const team = H.db.people.filter(x => (H.activeOn(x, T) && x.access_level !== 'none') || d.coord.includes(x.id));
-  return `<div><h1>${title}</h1><p class="sub">${sub}</p></div>
+  const S = !!d.scn, SL = S ? 'disabled title="Edited on the main scenario"' : ''; // a scenario has its own dates, description, lines and pricing; the rest belongs to the project
+  return `<div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>
+  ${m === 'revise' && d.project_id ? scnPanel(d) : ''}
   <div class="cols"><div class="stack">
     <div class="panel"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
-      <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook"></label>
+      <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook" ${SL}></label>
       <label class="f">Kind<select id="b-type" data-k="type" ${m === 'new' ? '' : 'disabled'}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal project (no client, no price)</option></select></label>
       ${int ? '' : `<label class="f">Client<select id="b-client" data-k="client" ${m === 'new' ? '' : 'disabled'}><option value="" ${d.client ? '' : 'selected'}>Choose a client…</option>${q.clients.map(x => `<option value="${x.id}" ${d.client === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${m === 'new' ? `<option value="__new" ${d.client === '__new' ? 'selected' : ''}>+ Add a new client…</option>` : ''}</select></label>${d.client === '__new' ? `<label class="f">New client name<input id="b-newclient" data-k="newClient" value="${esc(d.newClient || '')}" placeholder="Client name"></label>` : ''}`}
-      <label class="f">Owner<select id="b-owner" data-k="owner" ${M || m === 'new' ? '' : 'disabled'}><option value="" ${d.owner ? '' : 'selected'}>Choose an owner…</option>${owners.map(x => `<option value="${x.id}" ${d.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="f">Owner<select id="b-owner" data-k="owner" ${(M || m === 'new') && !S ? '' : 'disabled'}><option value="" ${d.owner ? '' : 'selected'}>Choose an owner…</option>${owners.map(x => `<option value="${x.id}" ${d.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="f">Start${dateField('b-start', 'data-k="start"', d.start)}</label>
       <label class="f">End${dateField('b-end', 'data-k="end"', d.end)}</label>
-      ${int ? '' : `<label class="f">Follow-on of<select id="b-follow" data-k="followOn"><option value="">Not a follow-on</option>${sibs.map(x => `<option value="${x.id}" ${d.followOn === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}</div>
+      ${int ? '' : `<label class="f">Follow-on of<select id="b-follow" data-k="followOn" ${SL}><option value="">Not a follow-on</option>${sibs.map(x => `<option value="${x.id}" ${d.followOn === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}</div>
       <label class="f">Short description<textarea id="b-desc" data-k="desc" placeholder="What this project is, in a sentence or two">${esc(d.desc)}</textarea></label>
-      <div><span class="note">Coordinators (any number)</span><div class="row" style="gap:6px;margin-top:4px">${team.map(x => `<button data-act="coord" data-v="${x.id}" aria-pressed="${d.coord.includes(x.id)}">${esc(x.name)}</button>`).join('')}</div></div></div></div>
+      <div><span class="note">Coordinators (any number)</span><div class="row" style="gap:6px;margin-top:4px">${team.map(x => `<button data-act="coord" data-v="${x.id}" aria-pressed="${d.coord.includes(x.id)}" ${S ? 'disabled' : ''}>${esc(x.name)}</button>`).join('')}</div></div></div></div>
     <div class="panel"><div class="hd"><h2>People and hours</h2><button data-act="addstaff">Add person or role</button></div><div class="scroll"><table>
       <thead><tr><th>Person or role</th><th>Scope of work</th><th class="n">Total hours</th><th></th></tr></thead><tbody>
       ${d.staffing.map((l, i) => `<tr><td style="min-width:240px"><select id="b-who-${i}" data-s="${i}" data-k="who" aria-label="Person or role" style="width:100%">${staffOpts(l)}</select></td>
@@ -180,7 +273,7 @@ function viewBuilder() {
     ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="number" step="500" data-k="target" value="${locked ? d.contracted : d.target}" ${locked ? 'disabled' : ''}></label>`}
     <dl class="kv" id="b-mar"></dl>
     ${m === 'correct' ? `<label class="f">Reason for the correction<input id="b-reason" data-k="reason" value="${esc(d.reason)}" placeholder="e.g. Travel cost was left out"></label>` : ''}
-    <div class="row"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
+    <div class="row"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: S ? 'Save scenario' : 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
   </div></div>`;
 }
 
@@ -208,7 +301,7 @@ function refresh() {
 async function preview() {
   if (!draft) return; const n = ++seq, { data, error } = await sb.rpc('preview_budget', { payload: payloadOf(draft) });
   if (n !== seq || !draft) return; if (error) { $('#b-sum').innerHTML = `<dt class="neg">Could not work out the totals</dt><dd></dd>`; console.error(error); return; }
-  totals = data; paint();
+  totals = data; paint(); paintScn();
 }
 function paint() {
   const t = totals, d = draft; if (!d || !$('#b-sum')) return; const M = seesMoney(), int = d.type === 'internal';
@@ -232,10 +325,12 @@ async function save() {
   if (d.staffing.some(l => (+l.hours || 0) > 0 && !l.person_id && !l.role_id)) { toast('Choose a person or a role for every line with hours'); return; }
   if (d.staffing.some(l => l.ask || outside(l, per) > 0)) { toast('Some hours fall outside the project dates. Sort them out in Hours by half-month first'); return; }
   if (m === 'correct' && !d.reason.trim()) { toast('Add a short reason for the correction'); $('#b-reason').focus(); return; }
-  saving = true; const { data: newId, error } = await sb.rpc('save_budget', { payload: payloadOf(d) }); saving = false;
+  saving = true; const { data: newId, error } = d.scn ? await sb.rpc('scenario_save', { p_project: d.project_id, p_id: d.scn, p_name: scName(d), p_payload: payloadOf(d) }) : await sb.rpc('save_budget', { payload: payloadOf(d) }); saving = false;
   if (error) { fail('Could not save', error); return; }
-  draft = null; totals = null; const to = leave; leave = null;
-  toast({ new: 'Saved', revise: 'Revised quote saved', reforecast: 'Reforecast saved', correct: 'Original budget corrected' }[m]);
+  const to = leave, stay = m === 'revise' && (d.scn || scOf(d.project_id).length) && (!to || to.startsWith('scn:')); leave = null; // a quote with scenarios stays open in the editor, to go on comparing
+  toast(d.scn ? 'Scenario saved' : { new: 'Saved', revise: 'Revised quote saved', reforecast: 'Reforecast saved', correct: 'Original budget corrected' }[m]);
+  if (stay) { d.dirty = false; await H.reloadAll(); await switchTo(to ? to.slice(4) : d.scn || 'main'); return; }
+  draft = null; totals = null; stot = null;
   await H.reloadAll(); H.go(to || 'project-' + newId);
 }
 
@@ -258,11 +353,13 @@ function openCal(id) {
 /* ---------- page hooks ---------- */
 H.pages.quotes = {
   load,
-  _draft: (p, mode) => p ? openDraft(p, mode) : (draft = blank(mode), true), // used by tests and by the project page
+  _draft: (p, mode, scn) => { // used by tests and by the project page; scn opens one of the quote's scenarios
+    if (!p) { draft = blank(mode); return true; } totals = null; stot = null;
+    return openDraft(p, mode).then(ok => { if (!ok) return false; const sc = scn && q.scenarios.find(x => x.id === scn); if (sc) applyScenario(draft, sc); if (mode === 'revise') loadScTotals(p.id); return true; }); },
   view: () => draft ? viewBuilder() : viewHome(),
   after: () => {
-    if (!draft) return; refresh();
-    if (leave) $('#app').insertAdjacentHTML('beforeend', `<div class="modal"><div class="panel"><div class="hd"><h2>You have unsaved changes</h2></div><div class="bd stack" style="gap:14px"><p class="sub">${draft.name ? '“' + esc(draft.name) + '” has' : 'This quote has'} changes that are not saved yet. Save them, or discard them, before you leave this page.</p>
+    if (!draft) return; refresh(); paintScn();
+    if (leave) $('#app').insertAdjacentHTML('beforeend', `<div class="modal"><div class="panel"><div class="hd"><h2>You have unsaved changes</h2></div><div class="bd stack" style="gap:14px"><p class="sub">${draft.name ? '“' + esc(draft.name) + '” has' : 'This quote has'} changes that are not saved yet. Save them, or discard them, before you ${leave.startsWith('scn:') ? 'switch scenario' : 'leave this page'}.</p>
       <div class="row"><button class="primary" data-act="leave" data-v="save">Save</button><button data-act="leave" data-v="discard">Discard changes</button><button data-act="leave" data-v="stay">Keep editing</button></div></div></div></div>`);
   },
 };
@@ -281,9 +378,10 @@ document.addEventListener('click', async e => {
   else if (a === 'calnav') { cal.m += +v; if (cal.m < 1) { cal.m = 12; cal.y--; } if (cal.m > 12) { cal.m = 1; cal.y++; } drawCal(); }
   else if (a === 'calday') { const inp = document.getElementById(cal.id); closeCal(); if (inp) { inp.value = usd(v); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } }
   else if (a === 'q-new') { draft = blank(t.dataset.t); if (v) draft.client = v; totals = null; H.go('quotes'); }
-  else if (a === 'q-edit') { const p = q.projects.find(x => x.id === v); totals = null; if (p && await openDraft(p, t.dataset.m || 'revise')) H.go('quotes'); }
+  else if (a === 'q-edit') { const p = q.projects.find(x => x.id === v); totals = null; stot = null; if (p && await openDraft(p, t.dataset.m || 'revise')) { const sc = t.dataset.scn && q.scenarios.find(x => x.id === t.dataset.scn); if (sc) applyScenario(draft, sc); if (draft.mode === 'revise') loadScTotals(p.id); H.go('quotes'); } }
   else if (!d) return;
-  else if (a === 'leave') { const to = leave; if (v === 'discard') { leave = null; draft = null; totals = null; H.go(to); } else if (v === 'save') { H.render(); await save(); } else { leave = null; H.render(); } }
+  else if (a === 'leave') { const to = leave; if (v === 'discard' && to.startsWith('scn:')) { leave = null; d.dirty = false; await switchTo(to.slice(4)); } else if (v === 'discard') { leave = null; draft = null; totals = null; H.go(to); } else if (v === 'save') { H.render(); await save(); } else { leave = null; H.render(); } }
+  else if (a.startsWith('scn-')) await scnDo(a, v);
   else if (a === 'coord') { const i = d.coord.indexOf(v); i < 0 ? d.coord.push(v) : d.coord.splice(i, 1); H.render(); }
   else if (a === 'addstaff') { d.staffing.push({ person_id: null, role_id: null, hours: 0, note: '', dist: null }); H.render(); }
   else if (a === 'delstaff') { d.staffing.splice(+v, 1); H.render(); }

@@ -320,3 +320,10 @@ button.sm.pid:hover{color:var(--ink)}
 button.linkb{background:none;border:0;padding:0;font:inherit;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 button.linkb:hover{color:var(--ink)}
 #test-panel button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+/* Scenarios: one column per scenario, the one on screen (or the main one) marked by a soft accent wash */
+table.scn th.n small{display:block;min-height:15px;font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted)}
+table.scn th .linkb{font-size:inherit;font-weight:600;color:var(--accent)} table.scn th b{color:var(--ink)}
+table.scn th.on,table.scn td.on{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+table.scn td:first-child{color:var(--muted)} table.scn tr.total td:first-child{color:var(--ink)}
+h1 .pill{vertical-align:middle;margin-left:6px}
+table.scn th.n{text-transform:none;letter-spacing:0;font-size:13px}
