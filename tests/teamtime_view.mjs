@@ -25,7 +25,7 @@ const chain = data => { const o = { select: () => o, order: () => o, eq: () => o
 window.Hub = { sb: { from: t => chain(t === 'time_categories' ? cats : t === 'time_logs' ? logs : t === 'time_entries' ? entries : []), rpc: () => Promise.resolve({ error: null }) },
   $: s => document.querySelector(s), esc: s => String(s ?? ''), dlabel: s => s ? MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + ', ' + s.slice(0, 4) : '–', MON, today: () => today, toast() {}, fail(w, e) { console.log('FAIL', w, e && e.message); },
   render() {}, reloadAll: async () => {}, period, settings: { time_tracking_start: '2026-10-16', time_due_days: 7 }, data: { projects, clients: [{ id: 'k1', name: 'Acme' }] }, pages: {},
-  db: { people, roles }, TM: id => null, testMine: id => false, R: id => roles.find(r => r.id === id), isAdmin: () => admin, seesAll: () => true, get me() { return me; } };
+  db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), isAdmin: () => admin, seesAll: () => true, get me() { return me; } };
 await import('../web/teamtime.js');
 const pg = window.Hub.pages.teamtime, bad = s => /undefined|NaN|\[object|>null</.test(s) ? 'BAD ' + (s.match(/.{0,70}(undefined|NaN|\[object|>null<).{0,40}/) || [''])[0] : 'ok';
 let fails = 0; const check = (name, ok) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', name); };

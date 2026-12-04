@@ -42,7 +42,7 @@ window.Hub = { sb: { from: chain, rpc }, $: s => document.querySelector(s), esc:
   dlabel: s => s ? MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + ', ' + s.slice(0, 4) : '–', usd: s => s && s.length === 10 ? s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4) : '',
   parseUS: v => { const m = /^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\s*$/.exec(v || ''); if (!m) return null; const mo = +m[1], da = +m[2], y = +m[3]; if (mo < 1 || mo > 12 || da < 1 || da > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null; return y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0'); },
   today: () => today, toast: m => toasts.push(m), fail(w, e) { fails.push(w + ': ' + (e && e.message)); window.Hub.toast(w + ': ' + (e && e.message)); }, render() { rendered++; }, reloadAll: async () => { for (const p of Object.values(window.Hub.pages)) if (p.load) await p.load(); }, go() {}, period, settings: {},
-  data: { projects, coords, clients: [{ id: 'k1', name: 'Acme' }], programmes: [{ id: 'g1', name: 'Northwind Series', client_id: 'k1' }] }, pages: { time: {} }, db: { people, roles }, TM: id => null, testMine: id => false, R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), activeOn: () => true,
+  data: { projects, coords, clients: [{ id: 'k1', name: 'Acme' }], programmes: [{ id: 'g1', name: 'Northwind Series', client_id: 'k1' }] }, pages: { time: {} }, db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), activeOn: () => true,
   isAdmin: () => me.access_level === 'admin', seesAll: () => ['admin', 'padmin'].includes(me.access_level), get me() { return me; } };
 await import('../web/projects.js'); await import('../web/deliveries.js'); await import('../web/home.js');
 const pg = window.Hub.pages, H = window.Hub;
@@ -51,7 +51,8 @@ const count = (s, re) => (s.match(re) || []).length;
 const bad = s => /undefined|NaN|\[object|>null</.test(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const as = async who => { me = who; await pg.projects.load(); await pg.deliveries.load(); await pg.home.load(); };
-const page = async id => { pg.project.view('project-' + id); await sleep(10); return pg.project.view('project-' + id); };
+// The project page is split into tabs; the checks read all of them, one after the other.
+const page = async id => { pg.project.view('project-' + id); await sleep(10); return ['overview', 'budget', 'delivery', 'money'].map(k => { window.Hub.proj.setTab(k); return pg.project.view('project-' + id); }).join('\n'); };
 const panelOf = h => (h.match(/<div class="panel" id="deliverables-panel">.*?(?=<div class="panel"|$)/s) || [''])[0];
 const click = async (act, v, extra) => { const el = { tagName: 'BUTTON', dataset: { act, v, ...(extra || {}) } }; for (const f of listeners.click) await f({ target: { closest: s => (s === '[data-act]' || s.startsWith('[data-act^=')) ? el : null } }); };
 const fire = async (type, el) => { for (const f of listeners[type] || []) await f({ target: el }); };
@@ -182,7 +183,7 @@ reset(); els['#sign-url'] = { ...mk(), value: 'should not be read' }; await clic
 reset(); await click('p-stage', 'p3', { o: 'lost' }); await click('p-stage', 'p1', { o: 'completed' });
 check('sign: lost and completed still use set_stage', calls().length === 2 && calls().every(r => r.n === 'set_stage') && calls()[0].args.p_action === 'lost' && calls()[1].args.p_action === 'completed' && !('p_signed_price' in calls()[0].args));
 await as(bea); html = await page('p3'); check('sign: coordinators do not see signing fields', !/sign-url|Signed on|Signed price/.test(html));
-await as(olu); html = await page('p1'); check('active project page (owner): one primary, one colour block at most', primaries(html) === 1 && colourBlocks(html) <= 1);
+await as(olu); html = await page('p1'); check('active project page (owner): one primary, one colour block at most', html.split('<a class="back"').slice(1).every(t => primaries(t) === 1 && colourBlocks(t) <= 1)); // true on every tab
 
 /* ---------- Home ---------- */
 const home = async who => { await as(who); return pg.home.view(); };

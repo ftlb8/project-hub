@@ -184,7 +184,7 @@ function viewHome() {
   <div class="panel"><div class="hd"><h2>Open quotes</h2><span class="note">Still open, so the quote and the price can be revised</span></div><div class="scroll"><table>
     <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
     ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
-      return `<tr><td class="name"><a class="lnk" href="#project-${p.id}"><b>${esc(p.name)}</b></a><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
+      return `<tr><td class="name"><button class="linkb qname" data-act="q-edit" data-v="${p.id}"><b>${esc(p.name)}</b></button><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
       ${M ? `<td class="n">${p.type === 'internal' || price == null ? '–' : money(price)}</td>` : ''}<td>${v ? dlabel(v.created_at.slice(0, 10)) : '–'}</td>
       <td class="n"><a class="lnk" href="#project-${p.id}" style="margin-right:10px">${M && p.type !== 'internal' ? 'Mark as won or lost' : 'Project page'}</a><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
 }
@@ -238,14 +238,14 @@ function viewBuilder() {
       ${d.pro.length ? '<div class="line pro hdr"><span>Description</span><span>Forecasters</span><span>Hours each</span><span>Rate $/h</span><span class="amt">Cost</span><span></span></div>' : ''}
       ${d.pro.map((x, i) => `<div class="line pro"><label class="f"><span class="ml">Description</span><input id="b-fl-${i}" data-f="${i}" data-k="label" value="${esc(x.label)}"></label>
         <label class="f"><span class="ml">Forecasters</span><input id="b-fn-${i}" type="number" min="0" step="1" data-f="${i}" data-k="n" value="${x.n}"></label><label class="f"><span class="ml">Hours each</span><input id="b-fh-${i}" type="number" min="0" step="5" data-f="${i}" data-k="hours" value="${x.hours}"></label>
-        <label class="f"><span class="ml">Rate $/h</span><input id="b-fr-${i}" type="number" min="0" step="5" data-f="${i}" data-k="rate" value="${x.rate}"></label><span class="amt" id="b-fa-${i}"></span><button class="ghost" data-act="delpro" data-v="${i}" aria-label="Remove line">✕</button></div>
+        <label class="f"><span class="ml">Rate $/h</span><input id="b-fr-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-f="${i}" data-k="rate" value="${H.mval(x.rate)}"></label><span class="amt" id="b-fa-${i}"></span><button class="ghost" data-act="delpro" data-v="${i}" aria-label="Remove line">✕</button></div>
         <div class="lnote"><input id="b-fo-${i}" data-f="${i}" data-k="note" value="${esc(x.note || '')}" placeholder="Notes: what these forecasters will do" aria-label="Notes"></div>`).join('') || '<p class="note">No pro forecasters on this project.</p>'}
       <p class="note">For a single block of hours, use 1 forecaster.</p></div></div>
     <div class="panel"><div class="hd"><h2>Other costs</h2><button data-act="addexp">Add cost</button></div><div class="bd">
       ${d.expenses.length ? `<div class="line exp hdr"><span>Category</span><span style="text-align:left">Description</span><span>Amount</span><span>${int ? '' : 'Treatment'}</span><span></span></div>` : ''}
       ${d.expenses.map((e, i) => `<div class="line exp"><label class="f"><span class="ml">Category</span><select id="b-ec-${i}" data-e="${i}" data-k="cat">${CATS.map(([k, l]) => `<option value="${k}" ${e.cat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f"><span class="ml">Description</span><input id="b-el-${i}" data-e="${i}" data-k="label" value="${esc(e.label)}" placeholder="Description"></label>
-        <label class="f"><span class="ml">Amount</span><input id="b-ea-${i}" type="number" min="0" step="500" data-e="${i}" data-k="amount" value="${e.amount}"></label>
+        <label class="f"><span class="ml">Amount</span><input id="b-ea-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-e="${i}" data-k="amount" value="${H.mval(e.amount)}"></label>
         ${int ? '<span class="note">At cost</span>' : `<label class="f"><span class="ml">Treatment</span><select id="b-et-${i}" data-e="${i}" data-k="type"><option value="markup" ${e.type === 'markup' ? 'selected' : ''}>Marked up</option><option value="pass" ${e.type === 'pass' ? 'selected' : ''}>Pass-through</option></select></label>`}
         <button class="ghost" data-act="delexp" data-v="${i}" aria-label="Remove cost">✕</button></div>
         <div class="lnote"><input id="b-eo-${i}" data-e="${i}" data-k="note" value="${esc(e.note || '')}" placeholder="Notes: what this covers and how it was estimated" aria-label="Notes"></div>`).join('') || '<p class="note">No other costs.</p>'}
@@ -253,7 +253,7 @@ function viewBuilder() {
     ${int || locked || !M ? '' : `<div class="panel"><div class="hd"><h2>Payment schedule</h2><div class="row" style="gap:6px"><button data-act="fitdraft">Fit last instalment to price</button><button data-act="addpay">Add instalment</button></div></div><div class="bd">
       ${d.payments.length ? '<div class="line payl hdr"><span>Instalment</span><span>Service</span><span>Pass-through</span><span>Expected invoice date</span><span></span></div>' : ''}
       ${d.payments.map((x, i) => `<div class="line payl"><label class="f"><span class="ml">Instalment</span><input id="b-yl-${i}" data-y="${i}" data-k="label" value="${esc(x.label)}" placeholder="e.g. Stage 1 delivered"></label>
-        <label class="f"><span class="ml">Service</span><input id="b-ys-${i}" type="number" min="0" step="500" data-y="${i}" data-k="service" value="${x.service}"></label><label class="f"><span class="ml">Pass-through</span><input id="b-yp-${i}" type="number" min="0" step="500" data-y="${i}" data-k="pass" value="${x.pass}"></label>
+        <label class="f"><span class="ml">Service</span><input id="b-ys-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-y="${i}" data-k="service" value="${H.mval(x.service)}"></label><label class="f"><span class="ml">Pass-through</span><input id="b-yp-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-y="${i}" data-k="pass" value="${H.mval(x.pass)}"></label>
         <label class="f"><span class="ml">Expected invoice date</span>${dateField('b-yd-' + i, `data-y="${i}" data-k="due"`, x.due)}</label><button class="ghost" data-act="delpay" data-v="${i}" aria-label="Remove instalment">✕</button></div>`).join('') || '<p class="note">No instalments yet. You can add them now or before the quote is won.</p>'}
       <p class="note" id="b-paysum"></p><p class="note">Put pass-through on its own line when it is invoiced separately, or beside the service amount when it goes on the same invoice.</p></div></div>`}
     <div class="panel"><div class="hd"><h2>Hours by half-month</h2><span class="note">When the hours above fall. This feeds the Capacity page</span></div>
@@ -272,7 +272,7 @@ function viewBuilder() {
       <label class="f">Pricing adjustment %<input id="b-adj" type="number" step="5" data-k="adj" value="${Math.round(d.adj * 1000) / 10}" ${locked ? 'disabled' : ''}></label></div>
       <details class="note"><summary style="cursor:pointer">What indirect, overhead and pricing adjustment are for</summary><p style="margin:8px 0 0"><b>Indirect.</b> ${IND}</p><p style="margin:8px 0 0"><b>Overhead.</b> ${OHX()}</p><p style="margin:8px 0 0"><b>Pricing adjustment.</b> ${ADJ}</p><p style="margin:8px 0 0">${BASE}</p></details>`}
     <dl class="kv" id="b-sum"></dl>
-    ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="number" step="500" data-k="target" value="${locked ? d.contracted : d.target}" ${locked ? 'disabled' : ''}></label>`}
+    ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="text" inputmode="decimal" data-money autocomplete="off" data-k="target" value="${H.mval(locked ? d.contracted : d.target)}" ${locked ? 'disabled' : ''}></label>`}
     <dl class="kv" id="b-mar"></dl>
     ${m === 'correct' ? `<label class="f">Reason for the correction<input id="b-reason" data-k="reason" value="${esc(d.reason)}" placeholder="e.g. Travel cost was left out"></label>` : ''}
     <div class="row"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: S ? 'Save scenario' : 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
@@ -427,11 +427,11 @@ document.addEventListener('input', e => {
   if (t.dataset.s !== undefined) { const l = d.staffing[+t.dataset.s];
     if (k === 'hours') { l.hours = Math.max(0, +t.value || 0); l.dist = null; } else if (k === 'note') { l.note = t.value; return; }
     else { const [ty, id] = t.value.split(':'); l.person_id = ty === 'p' ? id : null; l.role_id = ty === 'r' ? id : null; } }
-  else if (t.dataset.e !== undefined) { const x = d.expenses[+t.dataset.e]; x[k] = k === 'amount' ? (+t.value || 0) : t.value; if (k === 'cat' && t.value === 'prize') x.type = 'pass'; }
-  else if (t.dataset.f !== undefined) { const x = d.pro[+t.dataset.f]; x[k] = (k === 'label' || k === 'note') ? t.value : (+t.value || 0); }
-  else if (t.dataset.y !== undefined) { const x = d.payments[+t.dataset.y]; x[k] = (k === 'service' || k === 'pass') ? (+t.value || 0) : V; }
+  else if (t.dataset.e !== undefined) { const x = d.expenses[+t.dataset.e]; x[k] = k === 'amount' ? H.num(t.value) : t.value; if (k === 'cat' && t.value === 'prize') x.type = 'pass'; }
+  else if (t.dataset.f !== undefined) { const x = d.pro[+t.dataset.f]; x[k] = (k === 'label' || k === 'note') ? t.value : k === 'rate' ? H.num(t.value) : (+t.value || 0); }
+  else if (t.dataset.y !== undefined) { const x = d.payments[+t.dataset.y]; x[k] = (k === 'service' || k === 'pass') ? H.num(t.value) : V; }
   else if (k === 'indirect' || k === 'adj') d[k] = (+t.value || 0) / 100;
-  else if (k === 'target') d.target = t.value === '' ? '' : (+t.value || 0);
+  else if (k === 'target') d.target = t.value.trim() === '' ? '' : H.num(t.value);
   else d[k] = V;
   if (k === 'start' || k === 'end' || k === 'name' || k === 'desc' || k === 'newClient' || k === 'label' || k === 'reason') return;
   refresh();

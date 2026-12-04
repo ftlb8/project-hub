@@ -79,7 +79,7 @@ async function saveTeam() {
 let roleEdit = null; // a role id, 'new', or null
 function rolesPanel() {
   const form = r => `<tr><td><input id="role-name" value="${esc(r ? r.name : '')}" placeholder="Role name" aria-label="Role name" style="width:100%;min-width:200px"></td>
-      <td class="n"><input id="role-rate" type="number" min="0" step="5" value="${r ? db.rates[r.id] ?? '' : ''}" placeholder="0" aria-label="Client rate, dollars per hour" style="width:110px"></td>
+      <td class="n"><input id="role-rate" type="text" inputmode="decimal" data-money autocomplete="off" value="${r ? mval(db.rates[r.id] ?? '') : ''}" placeholder="0" aria-label="Client rate, dollars per hour" style="width:110px"></td>
       <td class="n">${r ? db.people.filter(p => p.role_id === r.id).length : '–'}</td><td>${r ? (r.active ? '<span class="pill ok">Active</span>' : '<span class="pill">Inactive</span>') : ''}</td>
       <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="role-save">Save</button><button class="sm" data-act="role-cancel">Cancel</button></div></td></tr>`;
   const row = r => roleEdit === r.id ? form(r) : `<tr${r.active ? '' : ' class="mut"'}><td class="name"><b>${esc(r.name)}</b></td>
@@ -211,9 +211,9 @@ function personPanel(pe, T) {
       <div class="row"><button class="primary" data-act="saveperson">${isNew ? 'Add person' : 'Save changes'}</button><button data-act="${isNew ? 'person' : 'person-cancel'}" data-v="">Cancel</button></div>
     </div></div>`;
   const costForm = ui.cost ? `<tr><td><input id="cc-from" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(comps.length ? T : pe.start_date || T)}" aria-label="In effect from" style="width:120px"></td>
-        <td class="n"><input id="cc-sal" type="number" min="0" step="1000" placeholder="0" aria-label="Salary per year" style="width:110px"></td>
-        <td class="n"><input id="cc-ben" type="number" min="0" step="500" placeholder="0" aria-label="Benefits per year" style="width:100px"></td>
-        <td class="n"><input id="cc-oth" type="number" min="0" step="500" placeholder="0" aria-label="Other costs per year" style="width:100px"></td>
+        <td class="n"><input id="cc-sal" type="text" inputmode="decimal" data-money autocomplete="off" placeholder="0" aria-label="Salary per year" style="width:110px"></td>
+        <td class="n"><input id="cc-ben" type="text" inputmode="decimal" data-money autocomplete="off" placeholder="0" aria-label="Benefits per year" style="width:100px"></td>
+        <td class="n"><input id="cc-oth" type="text" inputmode="decimal" data-money autocomplete="off" placeholder="0" aria-label="Other costs per year" style="width:100px"></td>
         <td colspan="3"><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="addcomp" data-v="${pe.id}">Save line</button><button class="sm" data-act="cost-cancel">Cancel</button></div></td></tr>` : '';
   return `<div class="panel" id="person-edit"><div class="hd"><h2>${esc(pe.name)}</h2><div class="row" style="gap:6px"><button data-act="person-edit">Edit</button>${activeOn(pe, T) ? `<button data-act="deact" data-v="${pe.id}">Deactivate from today</button>` : ''}${close}</div></div>
     <div class="bd stack" style="gap:18px"><dl class="facts">${PF.map(([k, l, f]) => `<div><dt>${l}</dt><dd>${esc(f(pe[k]))}</dd></div>`).join('')}</dl>
@@ -331,7 +331,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'addcomp') {
     const from = parseUS($('#cc-from').value); if (!from) { toast('Enter the date as MM/DD/YYYY'); $('#cc-from').focus(); return; }
-    const row = { person_id: v, effective_from: from, salary: +$('#cc-sal').value || 0, benefits: +$('#cc-ben').value || 0, other: +$('#cc-oth').value || 0 };
+    const row = { person_id: v, effective_from: from, salary: num($('#cc-sal').value), benefits: num($('#cc-ben').value), other: num($('#cc-oth').value) };
     if (!tot(row)) { toast('Enter the yearly cost'); $('#cc-sal').focus(); return; }
     const pe = P(v), repl = compOf(v).find(c => c.effective_from === from), wh = pe && pe.weekly_hours > 0 ? tot(row) / (pe.weekly_hours * 52) : 0;
     ask((repl ? 'Replace the cost line from ' : 'Add a cost line from ') + dlabel(from) + '?', [`<span>Salary</span><b>${money(row.salary)}</b>`, `<span>Benefits</span><b>${money(row.benefits)}</b>`, `<span>Other</span><b>${money(row.other)}</b>`,
@@ -383,7 +383,7 @@ document.addEventListener('click', async e => {
   }
 });
 async function saveRole() {
-  const name = ($('#role-name').value || '').trim(), raw = $('#role-rate').value, rate = Math.max(0, +raw || 0);
+  const name = ($('#role-name').value || '').trim(), raw = $('#role-rate').value, rate = Math.max(0, num(raw));
   if (!name) { toast('A role needs a name'); $('#role-name').focus(); return; }
   const dup = e => fail(/roles_name_key/.test(e.message) ? 'Another role already has that name' : 'Could not save the role', e);
   let id = roleEdit;
@@ -403,7 +403,11 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; m
 // Shared with the page modules (quotes.js and the ones that follow).
 // A project ticked for the test user counts as the test user's own, as if it coordinated it.
 const testMine = id => !!me && (db.tproj || []).some(x => x.person_id === me.id && x.project_id === id);
-const Hub = window.Hub = { testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, render,
+// Money fields: typed as plain text, shown as currency ($12,500) once you leave the field. num() reads them back, with or without the formatting.
+const num = v => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+const mval = v => v === '' || v == null || isNaN(+v) ? '' : '$' + (+v).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(+v) ? 0 : 2, maximumFractionDigits: 2 });
+document.addEventListener('focusout', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && t.value.trim() !== '') t.value = mval(Math.max(0, num(t.value))); });
+const Hub = window.Hub = { num, mval, testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
     const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();

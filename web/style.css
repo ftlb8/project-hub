@@ -153,7 +153,7 @@ select{text-overflow:ellipsis;appearance:none;-webkit-appearance:none;padding-ri
 #smenu div.grp{font-size:11px;letter-spacing:.05em;text-transform:uppercase;font-weight:700;color:var(--muted);cursor:default;padding-block:8px 3px}
 input.bad{border-color:var(--bad);outline-color:var(--bad)}
 textarea{width:100%;min-height:62px;resize:vertical}
-input[type=number]{text-align:right;font-variant-numeric:tabular-nums}
+input[type=number],input[data-money]{text-align:right;font-variant-numeric:tabular-nums}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
 label.f input,label.f select,label.f textarea{font-size:14px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
@@ -331,3 +331,6 @@ table.scn th.n{text-transform:none;letter-spacing:0;font-size:13px}
 table.plist th,table.plist td{padding:9px 10px;white-space:normal} table.plist th:first-child,table.plist td:first-child{padding-left:15px} table.plist th:last-child,table.plist td:last-child{padding-right:15px}
 table.plist td.name{min-width:200px} table.plist td.n{white-space:nowrap} table.plist td.n small{display:block;color:var(--muted);font-size:12px;font-weight:400} table.plist .pill{white-space:nowrap}
 #p-details .facts select{width:100%;max-width:260px}
+/* Project page tabs, and the quote name as a link-like button in the Quotes list */
+.ptabs{gap:6px;margin:2px 0}
+button.linkb.qname{font-size:inherit;color:var(--ink);text-decoration:none;text-align:left} button.linkb.qname:hover b{text-decoration:underline;text-underline-offset:3px}

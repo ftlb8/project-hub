@@ -5,7 +5,7 @@ const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 // A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
 const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 
-let hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
+let ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
@@ -141,7 +141,7 @@ function viewProject(id) {
   let actions = '', decide = '';
   if (p.stage === 'quote') { actions = `<button ${m ? '' : 'class="primary"'} data-act="p-edit" data-m="revise" data-v="${id}">${!m ? 'Revise hours and costs' : int ? 'Revise plan' : 'Revise quote'}</button>`;
     if (m) decide = `<div class="panel" id="decide"><div class="hd"><h2>${int ? 'Decision' : 'When the client decides'}</h2><span class="note">${int ? 'Approving starts the project with the plan as it stands' : 'Winning turns the quote into a project, with the main scenario as its budget'}</span></div>
-      <div class="bd row" style="align-items:flex-end;gap:12px">${int ? '' : `<label class="f">Signed price<input id="signed-price" type="number" step="500" value="${Math.round(price / 100) * 100}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract<input id="sign-url" type="text" inputmode="url" autocomplete="off" required placeholder="Paste the Drive or Dropbox link" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`}
+      <div class="bd row" style="align-items:flex-end;gap:12px">${int ? '' : `<label class="f">Signed price<input id="signed-price" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(Math.round(price / 100) * 100)}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract<input id="sign-url" type="text" inputmode="url" autocomplete="off" required placeholder="Paste the Drive or Dropbox link" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`}
         <button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button></div></div>`; }
   if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}`;
   const prog = gname(p.programme_id), ed = hdEdit === id && H.seesAll(), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
@@ -197,16 +197,22 @@ function viewProject(id) {
   const costs = st ? `<div class="panel"><div class="hd"><h2>Costs recorded</h2><span class="note">Entered by hand for now. Ramp and QuickBooks can feed this later</span></div><div class="scroll"><table>
     <thead><tr><th>Date</th><th>Description</th><th>Type</th><th class="n">Amount</th></tr></thead><tbody>
     ${det.actual.map(e => `<tr><td>${dlabel(e.cost_date)}</td><td>${esc(e.label)}</td><td>${tname[e.type]}</td><td class="n">${money(e.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing recorded yet.</td></tr>'}
-    ${p.stage === 'active' ? `<tr><td>${dlabel(today())}</td><td><input id="act-l" placeholder="Description" aria-label="Description" style="width:100%"></td><td><select id="act-t" aria-label="Type">${Object.entries(tname).filter(([k]) => !int || k !== 'pass').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td class="n"><input id="act-a" type="number" min="0" step="100" placeholder="0" aria-label="Amount" style="width:110px"> <button class="sm" data-act="p-cost" data-v="${id}">Record</button></td></tr>` : ''}</tbody></table></div></div>` : '';
+    ${p.stage === 'active' ? `<tr><td>${dlabel(today())}</td><td><input id="act-l" placeholder="Description" aria-label="Description" style="width:100%"></td><td><select id="act-t" aria-label="Type">${Object.entries(tname).filter(([k]) => !int || k !== 'pass').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td class="n"><input id="act-a" type="text" inputmode="decimal" data-money autocomplete="off" placeholder="0" aria-label="Amount" style="width:110px"> <button class="sm" data-act="p-cost" data-v="${id}">Record</button></td></tr>` : ''}</tbody></table></div></div>` : '';
+  if (ptabId !== id) { ptabId = id; ptab = 'overview'; } // another project opens on Overview
+  // The page is split into tabs. Money only exists for people who see money, on client projects.
+  const delivery = `${H.deliv ? H.deliv.panel(id, { contract: det.money.contract_url, internal: int }) : ''}${hoursPanel(p, s)}${costs}`;
+  const contract = m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label></div></div>` : '';
+  const tabs = [['overview', 'Overview'], ['budget', 'Budget'], ['delivery', 'Delivery'], ...(margin || payments ? [['money', 'Money']] : [])], tab = tabs.some(t => t[0] === ptab) ? ptab : 'overview';
   return `<a class="back" href="#projects">← Projects</a>
   <div class="row spread" style="align-items:flex-start"><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
     <div class="row">${actions}</div></div>
   ${p.description ? `<p style="margin:0;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
-  ${details}${decide}
-  <div class="stats">${stats}</div>
-  ${m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label></div></div>` : ''}
-  ${margin}${H.deliv ? H.deliv.panel(id, { contract: det.money.contract_url, internal: int }) : ''}${payments}
-  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
+  ${details}
+  ${tabs.length > 1 ? `<div class="row ptabs" role="tablist" aria-label="Sections of this project">${tabs.map(([k, l]) => `<button role="tab" data-act="p-tab" data-v="${k}" aria-selected="${k === tab}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>` : ''}
+  ${tab === 'overview' ? `${decide}<div class="stats">${stats}</div>`
+  : tab === 'money' ? `${margin}${payments}${contract}`
+  : tab === 'delivery' ? (delivery || '<div class="panel"><div class="bd"><p class="sub" style="margin:0">Nothing here yet. Deliverables, hours worked and recorded costs appear once the project has them.</p></div></div>')
+  : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
     <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
   <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time logs'}</span></div><div class="scroll"><table>
@@ -216,11 +222,11 @@ function viewProject(id) {
     <thead><tr><th>Line</th><th>Category</th><th>Notes</th><th>Treatment</th><th class="n">Budget</th></tr></thead><tbody>
     ${det.pro.map(x => `<tr><td>${esc(x.label || 'Pro forecasters')}</td><td>Pro forecasters</td><td class="wrapc">${+x.forecasters} × ${+x.hours_each} h at ${money(x.rate)}/h${x.note ? '. ' + esc(x.note) : ''}</td><td>${int ? 'At cost' : 'Marked up'}</td><td class="n">${money(x.forecasters * x.hours_each * x.rate)}</td></tr>`).join('')}
     ${det.costs.map(e => `<tr><td>${esc(e.label || CATS[e.category])}</td><td>${CATS[e.category]}</td><td class="wrapc">${esc(e.note || '')}</td><td>${int ? 'At cost' : e.treatment === 'pass' ? 'Pass-through' : 'Marked up'}</td><td class="n">${money(e.amount)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-  ${hoursPanel(p, s)}${costs}${scenariosPanel(p, int)}
+  ${scenariosPanel(p, int)}
   <div class="panel"><div class="hd"><h2>Budget history</h2><span class="note">${st ? 'The original budget is the baseline. Reforecasts sit beside it' : 'Every saved quote is kept'}</span></div><div class="scroll"><table>
     <thead><tr><th>Version</th><th>Saved</th><th class="n">Hours</th>${m ? `<th class="n">Budget</th><th class="n">Price</th>${int ? '' : '<th class="n">Margin</th>'}` : ''}<th>Saved by</th><th>Note</th></tr></thead>
     <tbody>${s.versions.map((v, i) => `<tr><td>${v.kind === 'quote' && i > 0 ? 'Revised quote' : v.kind === 'original' && !v.is_baseline ? 'Original budget (replaced)' : KIND[v.kind]}${v.is_current && s.versions.length > 1 ? ' <span class="mut">· current</span>' : ''}</td><td>${tlabel(v.created_at)}</td><td class="n">${hrs(v.hours)}</td>
-      ${m ? `<td class="n">${v.budget != null ? money(v.budget) : '–'}</td><td class="n">${int || v.price == null ? '–' : money(v.price)}</td>${int ? '' : `<td class="n">${+v.price ? pct(v.margin / v.price) : '–'}</td>`}` : ''}<td>${esc(v.by || '–')}</td><td class="wrapc">${esc(v.note)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      ${m ? `<td class="n">${v.budget != null ? money(v.budget) : '–'}</td><td class="n">${int || v.price == null ? '–' : money(v.price)}</td>${int ? '' : `<td class="n">${+v.price ? pct(v.margin / v.price) : '–'}</td>`}` : ''}<td>${esc(v.by || '–')}</td><td class="wrapc">${esc(v.note)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
 }
 
 /* ---------- hours worked (admins and project admins) ---------- */
@@ -259,7 +265,7 @@ async function saveHours(id) {
 }
 
 /* ---------- page hooks ---------- */
-H.proj = { ov: () => ov, pays: () => pays, dateField, refresh, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls, setFilter: k => { filter = k; } }; // setFilter: Home's "See my projects" link opens the list on Mine
+H.proj = { ov: () => ov, pays: () => pays, dateField, refresh, payTotals: id => payTotals(pays.filter(x => x.project_id === id)), HEALTH, stageName, pillCls, setFilter: k => { filter = k; }, setTab: k => { ptab = k; } }; // setFilter: Home's "See my projects" link opens the list on Mine
 H.pages.projects = { load, view: viewList };
 H.pages.project = { view: h => viewProject(h.slice(8)) };
 
@@ -274,12 +280,13 @@ document.addEventListener('click', async e => {
     return;
   }
   if (a === 'p-hd') { hdEdit = v || null; H.render(); }
+  else if (a === 'p-tab') { ptab = v; H.render(); }
   else if (a === 'p-filter') { filter = v; H.render(); }
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
   else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m, t.dataset.scn)) H.go('quotes'); }
   else if (a === 'p-stage') {
-    const p = D().projects.find(x => x.id === v), sp = $('#signed-price'), price = sp && +sp.value > 0 ? +sp.value : null;
+    const p = D().projects.find(x => x.id === v), sp = $('#signed-price'), price = sp && H.num(sp.value) > 0 ? H.num(sp.value) : null;
     let res;
     if (o === 'won') { // signing: a client project needs the link to the signed contract and the signing date, checked here before the call
       const int = p && p.type === 'internal', url = int ? null : ($('#sign-url').value || '').trim(), on = int ? null : parseUS($('#sign-on').value);
@@ -308,7 +315,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'p-hours') await saveHours(v);
   else if (a === 'p-cost') {
-    const amt = +$('#act-a').value || 0, lab = $('#act-l').value.trim(); if (!amt || !lab) { toast('Add a description and an amount'); return; }
+    const amt = H.num($('#act-a').value), lab = $('#act-l').value.trim(); if (!amt || !lab) { toast('Add a description and an amount'); return; }
     const { error } = await sb.from('actual_costs').insert({ project_id: v, label: lab, amount: amt, type: $('#act-t').value, created_by: H.me.id }); if (error) return fail('Could not record the cost', error);
     toast('Cost recorded'); await refresh(v);
   }
