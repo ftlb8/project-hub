@@ -92,7 +92,7 @@ function viewHome() {
   <div class="panel"><div class="hd"><h2>Open quotes</h2><span class="note">Still open, so the quote and the price can be revised</span></div><div class="scroll"><table>
     <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
     ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
-      return `<tr><td class="name"><b>${esc(p.name)}</b><small>${esc(clientName(p))}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
+      return `<tr><td class="name"><b>${esc(p.name)}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
       ${M ? `<td class="n">${p.type === 'internal' || price == null ? '–' : money(price)}</td>` : ''}<td>${v ? dlabel(v.created_at.slice(0, 10)) : '–'}</td>
       <td class="n"><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
 }
@@ -102,7 +102,9 @@ const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 const dateField = (id, attrs, val) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs} value="${usd(val)}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 function staffOpts(l) {
   const v = l.person_id ? 'p:' + l.person_id : l.role_id ? 'r:' + l.role_id : '', T = today();
-  return `<option value="" ${v ? '' : 'selected'}>Choose…</option><optgroup label="People">${H.db.people.filter(x => H.activeOn(x, T) || x.id === l.person_id).map(x => `<option value="p:${x.id}" ${v === 'p:' + x.id ? 'selected' : ''}>${esc(x.name)}${H.R(x.role_id) ? ' · ' + esc(H.R(x.role_id).name) : ''}</option>`).join('')}</optgroup>
+  const ppl = H.db.people.filter(x => H.activeOn(x, T) || x.id === l.person_id), tn = x => (H.TM(x.team_id) || {}).name || '', groups = [...new Set(ppl.map(tn))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+  const opt = x => `<option value="p:${x.id}" ${v === 'p:' + x.id ? 'selected' : ''}>${esc(x.name)}</option>`; // people are grouped by team; a person's role is never shown here
+  return `<option value="" ${v ? '' : 'selected'}>Choose…</option>${groups.map(g => `<optgroup label="${esc(g || (groups.length > 1 ? 'No team yet' : 'People'))}">${ppl.filter(x => tn(x) === g).map(opt).join('')}</optgroup>`).join('')}
   <optgroup label="Role only, person decided later">${H.db.roles.filter(r => r.active || r.id === l.role_id).map(r => `<option value="r:${r.id}" ${v === 'r:' + r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</optgroup>`;
 }
 function viewBuilder() {
@@ -131,7 +133,7 @@ function viewBuilder() {
     <div class="panel"><div class="hd"><h2>People and hours</h2><button data-act="addstaff">Add person or role</button></div><div class="scroll"><table>
       <thead><tr><th>Person or role</th><th>Scope of work</th><th class="n">Total hours</th><th></th></tr></thead><tbody>
       ${d.staffing.map((l, i) => `<tr><td style="min-width:240px"><select id="b-who-${i}" data-s="${i}" data-k="who" aria-label="Person or role" style="width:100%">${staffOpts(l)}</select></td>
-        <td class="scope"><input id="b-n-${i}" data-s="${i}" data-k="note" value="${esc(l.note || '')}" placeholder="What they will do on this project" aria-label="Scope of work"></td>
+        <td class="scope"><textarea id="b-n-${i}" data-s="${i}" data-k="note" rows="2" placeholder="What they will do on this project" aria-label="Scope of work">${esc(l.note || '')}</textarea></td>
         <td class="n"><input id="b-h-${i}" type="number" min="0" step="10" data-s="${i}" data-k="hours" aria-label="Total hours" style="width:90px"></td>
         <td><button class="ghost" data-act="delstaff" data-v="${i}" aria-label="Remove line">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">No one added yet.</td></tr>'}
       ${d.staffing.length ? '<tr class="total"><td colspan="2">Total hours</td><td class="n" id="b-ht"></td><td></td></tr>' : ''}</tbody></table></div>

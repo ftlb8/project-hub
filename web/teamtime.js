@@ -152,7 +152,7 @@ function detailEditor(r, p) {
 }
 function viewWho(rows, p) {
   const body = rows.map(r => {
-    const open = S.open === r.x.id, role = H.R(r.x.role_id);
+    const open = S.open === r.x.id, role = H.TM(r.x.team_id);
     const tr = `<tr><td class="name"><b>${esc(r.x.name)}</b>${role ? `<small>${esc(role.name)}</small>` : ''}</td><td>${statusPill(r)}</td><td>${r.log ? unitName(r.log.unit) : NARROW}</td>
       <td class="n">${r.log ? fmt(r.hours) + ' h of ' + fmt(r.exp) + ' h' : `<span class="mut">– of ${fmt(r.exp)} h</span>`}</td><td>${r.log ? dlabel((r.log.updated_at || '').slice(0, 10)) : NARROW}</td>
       <td class="n"><button class="sm" data-act="tt-open" data-v="${r.x.id}" aria-expanded="${open}">${open ? 'Close' : canEdit() ? 'View or correct' : 'View'}</button></td></tr>`;

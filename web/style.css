@@ -308,3 +308,10 @@ button.sm.more{padding:3px 9px;font-size:15px;line-height:1.1}
 table.team th,table.team td{padding:9px 10px} table.team th:first-child,table.team td:first-child{padding-left:15px} table.team th:last-child,table.team td:last-child{padding-right:15px}
 table.team td.wrapc{min-width:150px} table.team td.stk small{display:block;color:var(--muted);font-size:12px}
 table.team td.name{white-space:normal;min-width:150px} table.team td.wrapc{min-width:130px}
+
+/* Quote editor: the scope of work is a roomy box that grows with the text, and takes the spare width of the row */
+td.scope{width:60%;white-space:normal} td.scope textarea{display:block;width:100%;min-width:320px;min-height:56px;resize:vertical;field-sizing:content;font:inherit;font-size:14px;line-height:1.4}
+
+/* Project ID next to the title: a quiet chip that copies the short link */
+button.sm.pid{font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--muted);background:transparent}
+button.sm.pid:hover{color:var(--ink)}

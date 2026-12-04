@@ -26,11 +26,32 @@ const WK = 52 / 24; // weeks in a half-month
 
 /* ---------- state ---------- */
 let session = null, me = null;
-let db = { roles: [], rates: {}, people: [], comp: [] };
+let db = { roles: [], rates: {}, people: [], comp: [], teams: [] };
 let ui = { person: null, mode: 'view', cost: false }; // Team page: which person is open, as saved text or as a form, and whether the cost-line row is open
 
 const R = id => db.roles.find(r => r.id === id);
+const TM = id => db.teams.find(t => t.id === id); // a person's team: what everyone sees in place of their role
 // Roles and client rates: saved rows that read as text. One row at a time opens for editing; roles are never deleted, only deactivated.
+// Teams: what everyone sees next to a person's name. Same saved-rows pattern as roles.
+let teamEdit = null; // a team id, 'new', or null
+function teamsPanel() {
+  const n = t => db.people.filter(p => p.team_id === t.id).length, pill = t => t.active ? '<span class="pill ok">Active</span>' : '<span class="pill">Inactive</span>';
+  const act = `<td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="team-save">Save</button><button class="sm" data-act="team-cancel">Cancel</button></div></td>`;
+  const form = t => `<tr><td><input id="team-name" value="${esc(t ? t.name : '')}" placeholder="Team name" aria-label="Team name" style="width:100%;min-width:200px"></td><td class="n">${t ? n(t) : '–'}</td><td>${t ? pill(t) : ''}</td>${act}</tr>`;
+  const row = t => teamEdit === t.id ? form(t) : `<tr${t.active ? '' : ' class="mut"'}><td class="name"><b>${esc(t.name)}</b></td><td class="n">${n(t)}</td><td>${pill(t)}</td>
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm" data-act="team-edit" data-v="${t.id}">Edit</button><button class="sm" data-act="team-active" data-v="${t.id}">${t.active ? 'Deactivate' : 'Reactivate'}</button></div></td></tr>`;
+  const list = db.teams.slice().sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.name.localeCompare(b.name));
+  return `<div class="panel" id="teams-panel"><div class="hd"><h2>Teams</h2><button data-act="team-add" aria-expanded="${teamEdit === 'new'}">Add team</button></div><div class="scroll"><table>
+    <thead><tr><th>Team</th><th class="n">People</th><th>Status</th><th></th></tr></thead><tbody>
+    ${teamEdit === 'new' ? form(null) : ''}${list.map(row).join('') || (teamEdit === 'new' ? '' : '<tr><td colspan="4" class="mut">No teams yet. Add the first one, then set each person\u2019s team.</td></tr>')}</tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">A person\u2019s team is shown next to their name across the app. Their role is not: only admins see it, here on the Team page. A team cannot be deleted while people point to it: deactivate it and it stops being offered.</p></div></div>`;
+}
+async function saveTeam() {
+  const name = ($('#team-name').value || '').trim(); if (!name) { toast('A team needs a name'); $('#team-name').focus(); return; }
+  const { error } = teamEdit === 'new' ? await sb.from('teams').insert({ name }) : await sb.from('teams').update({ name }).eq('id', teamEdit);
+  if (error) return fail(/teams_name_key/.test(error.message) ? 'Another team already has that name' : 'Could not save the team', error);
+  toast(teamEdit === 'new' ? 'Team added' : 'Team saved'); teamEdit = null; await loadTeam(); render();
+}
 let roleEdit = null; // a role id, 'new', or null
 function rolesPanel() {
   const form = r => `<tr><td><input id="role-name" value="${esc(r ? r.name : '')}" placeholder="Role name" aria-label="Role name" style="width:100%;min-width:200px"></td>
@@ -59,14 +80,16 @@ const activeOn = (pe, d) => (!pe.end_date || pe.end_date >= d) && (!pe.start_dat
 
 /* ---------- data ---------- */
 async function loadTeam() {
-  const q = [sb.from('roles').select('*').order('name'), sb.from('people').select('*').order('name')];
-  if (seesAll()) q.push(sb.from('role_rates').select('*'));
-  if (isAdmin()) q.push(sb.from('comp_history').select('*'));
-  const res = await Promise.all(q);
-  for (const r of res) if (r.error) { fail('Could not load the team', r.error); return; }
-  db.roles = res[0].data; db.people = res[1].data;
-  db.rates = {}; if (seesAll()) for (const r of res[2].data) db.rates[r.role_id] = +r.client_rate;
-  db.comp = isAdmin() ? res[seesAll() ? 3 : 2].data : [];
+  // Who has which role is kept in its own table that only admins can read; for them it is merged onto each person as role_id.
+  const q = { roles: sb.from('roles').select('*').order('name'), people: sb.from('people').select('*').order('name'), teams: sb.from('teams').select('*').order('name') };
+  if (seesAll()) q.rates = sb.from('role_rates').select('*');
+  if (isAdmin()) { q.comp = sb.from('comp_history').select('*'); q.proles = sb.from('person_roles').select('id,role_id'); }
+  const keys = Object.keys(q), res = await Promise.all(keys.map(k => q[k])), r = {};
+  for (let i = 0; i < keys.length; i++) { if (res[i].error) { fail('Could not load the team', res[i].error); return; } r[keys[i]] = res[i].data || []; }
+  const roleOf = Object.fromEntries((r.proles || []).map(x => [x.id, x.role_id]));
+  db.roles = r.roles; db.teams = r.teams; db.people = r.people.map(p => ({ ...p, role_id: roleOf[p.id] || null }));
+  db.rates = {}; for (const x of r.rates || []) db.rates[x.role_id] = +x.client_rate;
+  db.comp = r.comp || [];
 }
 
 /* ---------- sign-in ---------- */
@@ -95,7 +118,9 @@ async function start() {
   me = rows && rows[0] && rows[0].access_level !== 'none' ? rows[0] : null;
   $('#who').innerHTML = `<span>${esc(me ? me.name : session.user.email)}${me ? ' · ' + LEVELS[me.access_level] : ''}</span><button class="sm" data-act="signout">Sign out</button>`;
   if (!me) { viewNoAccess(); return; }
-  if (location.hash.includes('access_token') || !location.hash) history.replaceState(null, '', location.pathname + '#home');
+  let back = ''; try { back = sessionStorage.getItem('after-signin') || ''; sessionStorage.removeItem('after-signin'); } catch (e) { /* storage blocked */ }
+  if (!/^#[A-Za-z0-9-]+$/.test(back)) back = ''; // only a plain page link is restored
+  if (location.hash.includes('access_token') || !location.hash) history.replaceState(null, '', location.pathname + (back || '#home')); // back to the link they opened before signing in
   await loadTeam();
   await Hub.reloadAll();
   render();
@@ -107,6 +132,10 @@ const TABS = GROUPS.flatMap(g => g[1]);
 function render() {
   if (!me) return;
   let h = (location.hash || '#home').slice(1);
+  if (/^p-\d+$/i.test(h)) { // a short project link such as #P-014
+    const pr = ((Hub.data && Hub.data.projects) || []).find(x => (x.code || '').toLowerCase() === h.toLowerCase());
+    h = pr ? 'project-' + pr.id : 'projects'; history.replaceState(null, '', location.pathname + '#' + h);
+  }
   if (!TABS.some(t => t[0] === h) && !/^(project|client|programme)-/.test(h)) h = 'home'; // unknown or empty hash opens Home
   if (Hub.guard && Hub.guard(h)) return;
   const kind = /^(project|client|programme)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients', programme: 'projects' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => t[0] === 'team' || t[0] === 'settings' ? isAdmin() : t[0] === 'teamtime' || t[0] === 'reports' ? seesAll() : true);
@@ -130,7 +159,7 @@ const notYours = m => `<div class="panel"><div class="hd"><h2>Not available at y
 // in a window that lists what will change and what that affects, because these values feed capacity and costs.
 const yn = v => v == null || v === '' ? '–' : v;
 const PF = [ // field, label, how to show a stored value
-  ['name', 'Name', v => yn(v)], ['email', 'Email', v => yn(v)], ['role_id', 'Role', v => v && R(v) ? R(v).name : 'No role yet'], ['kind', 'Kind', v => yn(v)],
+  ['name', 'Name', v => yn(v)], ['email', 'Email', v => yn(v)], ['role_id', 'Role', v => v && R(v) ? R(v).name : 'No role yet'], ['team_id', 'Team', v => v && TM(v) ? TM(v).name : 'No team yet'], ['kind', 'Kind', v => yn(v)],
   ['weekly_hours', 'Hours per week', v => String(+v)], ['project_share', 'Time for projects', v => pct(+v)],
   ['start_date', 'Start date', v => v ? dlabel(v) : 'Not set'], ['end_date', 'End date', v => v ? dlabel(v) : 'None (active)'], ['access_level', 'Access level', v => LEVELS[v] || yn(v)]];
 function personPanel(pe, T) {
@@ -141,13 +170,14 @@ function personPanel(pe, T) {
       <label class="f">Name<input id="p-name" value="${esc(pe.name)}"></label>
       <label class="f">Email<input id="p-email" type="email" value="${esc(pe.email || '')}" placeholder="name@metaculus.com"></label>
       <label class="f">Role<select id="p-role"><option value="">No role yet</option>${db.roles.filter(r => r.active || r.id === pe.role_id).map(r => `<option value="${r.id}" ${pe.role_id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="f">Team<select id="p-team"><option value="">No team yet</option>${db.teams.filter(t => t.active || t.id === pe.team_id).map(t => `<option value="${t.id}" ${pe.team_id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
       <label class="f">Kind<select id="p-kind">${KINDS.map(k => `<option ${pe.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="f">Hours per week<input id="p-hrs" type="number" min="0" max="80" step="1" value="${+pe.weekly_hours}"></label>
       <label class="f">Time for projects %<input id="p-share" type="number" min="0" max="100" step="5" value="${Math.round(pe.project_share * 100)}"></label>
       <label class="f">Start date<input id="p-start" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(pe.start_date)}"></label>
       <label class="f">End date<input id="p-end" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(pe.end_date)}"></label>
       <label class="f">Access level<select id="p-access">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${pe.access_level === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-      <p class="note" style="margin:0">Email is the Google account they sign in with. Leave the end date empty while the person is active. The start date can stay empty; if you set one, they are not asked for time before it.${isNew ? ' Add the person first, then enter what they cost.' : ''}</p>
+      <p class="note" style="margin:0">Only admins see a person\u2019s role; everyone else sees their team. Email is the Google account they sign in with. Leave the end date empty while the person is active. The start date can stay empty; if you set one, they are not asked for time before it.${isNew ? ' Add the person first, then enter what they cost.' : ''}</p>
       <div class="row"><button class="primary" data-act="saveperson">${isNew ? 'Add person' : 'Save changes'}</button><button data-act="${isNew ? 'person' : 'person-cancel'}" data-v="">Cancel</button></div>
     </div></div>`;
   const costForm = ui.cost ? `<tr><td><input id="cc-from" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(comps.length ? T : pe.start_date || T)}" aria-label="In effect from" style="width:120px"></td>
@@ -177,11 +207,11 @@ function ask(title, lines, effect, yes, run) {
 function closeAsk() { const el = $('#ask'); if (el) el.remove(); asking = null; }
 
 function viewTeam() {
-  const T = today(), pe = ui.person && (ui.person === 'new' ? { id: 'new', name: '', email: '', role_id: '', kind: 'Employee', weekly_hours: 40, project_share: 0.8, start_date: T, end_date: null, access_level: 'none' } : P(ui.person));
+  const T = today(), pe = ui.person && (ui.person === 'new' ? { id: 'new', name: '', email: '', role_id: '', team_id: '', kind: 'Employee', weekly_hours: 40, project_share: 0.8, start_date: T, end_date: null, access_level: 'none' } : P(ui.person));
   const left = x => !!x.end_date && x.end_date < T, current = db.people.filter(x => !left(x)), gone = db.people.filter(left).sort((a, b) => b.end_date.localeCompare(a.end_date)); // people who left get their own section, latest first
   const row = x => {
     const c = compAt(x.id, T), on = activeOn(x, T), r = R(x.role_id);
-    return `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
+    return `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc([x.kind, (TM(x.team_id) || {}).name].filter(Boolean).join(' · '))}</small></td>
       <td class="wrapc">${r ? esc(r.name) : '<span class="mut">No role</span>'}</td>
       <td class="n stk">${+x.weekly_hours} h<small>${pct(x.project_share)} for projects</small></td><td class="n">${Math.round(avail(x))} h</td>
       <td class="n stk">${c ? money(tot(c)) + `<small>${money(costRate(x, T))}/h</small>` : '<span class="mut">–</span>'}</td>
@@ -194,6 +224,7 @@ function viewTeam() {
     <tbody>${current.map(row).join('') || '<tr><td colspan="8" class="mut">No one yet.</td></tr>'}</tbody></table></div></div>
   <p class="note" style="margin:0">Under the hours is the share of time kept for projects, and under the yearly cost is the cost per hour. Click a person for their email, dates and cost history.</p>
   ${edit}
+  ${teamsPanel()}
   ${gone.length ? `<div class="panel" id="inactive-staff"><div class="hd"><h2>Inactive staff</h2><span class="note">${gone.length} ${gone.length === 1 ? 'person' : 'people'} who left</span><button class="sm" data-act="team-gone" aria-expanded="${!!ui.gone}">${ui.gone ? 'Hide' : 'Show'}</button></div>
     ${ui.gone ? `<div class="scroll"><table class="team"><thead><tr><th>Person</th><th>Role</th><th>Left on</th><th>Started</th><th class="n">Hours / week</th></tr></thead>
     <tbody>${gone.map(x => `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
@@ -211,7 +242,7 @@ async function savePerson() {
   const access = $('#p-access').value;
   if (access !== 'none' && !email) { toast('An email is needed for someone who can sign in'); $('#p-email').focus(); return; }
   if (ui.person === me.id && access !== 'admin') { toast('You cannot remove your own admin access'); return; }
-  const row = { name, email: email || null, role_id: $('#p-role').value || null, kind: $('#p-kind').value, weekly_hours: +$('#p-hrs').value || 0,
+  const row = { name, email: email || null, role_id: $('#p-role').value || null, team_id: $('#p-team').value || null, kind: $('#p-kind').value, weekly_hours: +$('#p-hrs').value || 0,
     project_share: Math.max(0, Math.min(1, (+$('#p-share').value || 0) / 100)), start_date: start, end_date: end, access_level: access };
   const isNew = ui.person === 'new', old = isNew ? null : P(ui.person);
   const same = (k, a, b) => k === 'weekly_hours' || k === 'project_share' ? Math.abs((+a || 0) - (+b || 0)) < 1e-9 : (a ?? '') === (b ?? '');
@@ -221,15 +252,21 @@ async function savePerson() {
   if (!isNew) {
     if (has('weekly_hours') || has('project_share')) fx.push('Capacity, the hours expected in each half-month and the cost per hour are recalculated.');
     if (has('start_date') || has('end_date')) fx.push('This changes which half-months they are asked to log and when they count for capacity.');
+    if (has('team_id')) fx.push('Their team is what other people see next to their name.');
     if (has('role_id')) fx.push('New quotes price this person at the new role\u2019s client rate. Signed quotes keep their price.');
     if (has('access_level')) fx.push('This changes what they can see and do the next time they load the app.');
     if (has('email')) fx.push('They must sign in with this Google account from now on.');
   } else fx.push(access === 'none' ? 'They will not be able to sign in.' : 'They will be able to sign in with this Google account as ' + LEVELS[access] + '.');
   const lines = changed.map(([k, l, f]) => isNew ? `<span>${l}</span><b>${esc(f(row[k]))}</b>` : `<span>${l}</span><s>${esc(f(old[k]))}</s><b>${esc(f(row[k]))}</b>`);
   ask(isNew ? 'Add ' + esc(name) + '?' : 'Save these changes to ' + esc(old.name) + '?', lines, fx.join(' '), isNew ? 'Yes, add' : 'Yes, save', async () => {
-    const q = isNew ? sb.from('people').insert(row).select().single() : sb.from('people').update(row).eq('id', ui.person).select().single();
+    const { role_id, ...prow } = row; // the role is saved apart, in the admin-only table
+    const q = isNew ? sb.from('people').insert(prow).select().single() : sb.from('people').update(prow).eq('id', ui.person).select().single();
     const { data, error } = await q;
     if (error) { fail(/people_email_key/.test(error.message) ? 'That email is already on the list' : 'Could not save', error); return; }
+    if (isNew ? role_id : has('role_id')) {
+      const rq = role_id ? sb.from('person_roles').upsert({ id: data.id, role_id, updated_at: new Date().toISOString() }) : sb.from('person_roles').delete().eq('id', data.id);
+      const rr = await rq; if (rr.error) { fail('The person was saved, but not their role', rr.error); }
+    }
     ui.person = data.id; ui.mode = 'view'; toast(isNew ? 'Person added' : 'Changes saved'); await loadTeam(); render();
   });
 }
@@ -240,6 +277,7 @@ document.addEventListener('click', async e => {
   if (t.tagName === 'TR' && e.target.closest('a,input,select,textarea,button,label')) return;
   const a = t.dataset.act, v = t.dataset.v;
   if (a === 'signin') {
+    try { if (location.hash && !location.hash.includes('access_token')) sessionStorage.setItem('after-signin', location.hash); } catch (e) { /* storage blocked: they land on Home */ }
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: 'metaculus.com', prompt: 'select_account' } } });
     if (error) fail('Could not start sign-in', error);
   }
@@ -277,6 +315,15 @@ document.addEventListener('click', async e => {
       'Work that used this line falls back to the nearest remaining one, and project costs and margins are recalculated.', 'Yes, remove', async () => {
         const { error } = await sb.from('comp_history').delete().eq('id', v); if (error) return fail('Could not remove it', error); toast('Cost line removed'); await loadTeam(); render(); });
   }
+  else if (a === 'team-add') { teamEdit = teamEdit === 'new' ? null : 'new'; render(); const f = $('#team-name'); if (f && f.focus) f.focus(); }
+  else if (a === 'team-edit') { teamEdit = v; render(); const f = $('#team-name'); if (f && f.focus) f.focus(); }
+  else if (a === 'team-cancel') { teamEdit = null; render(); }
+  else if (a === 'team-save') await saveTeam();
+  else if (a === 'team-active') {
+    const t = TM(v); if (!t) return; const was = t.active, n = db.people.filter(p => p.team_id === v).length;
+    const { error } = await sb.from('teams').update({ active: !was }).eq('id', v); if (error) return fail('Could not change the team', error);
+    toast(was ? 'Team deactivated' + (n ? '. The ' + n + (n === 1 ? ' person' : ' people') + ' in it keep it' : '') : 'Team reactivated'); await loadTeam(); render();
+  }
   else if (a === 'role-add') { roleEdit = roleEdit === 'new' ? null : 'new'; render(); const f = $('#role-name'); if (f && f.focus) f.focus(); }
   else if (a === 'role-edit') { roleEdit = v; render(); const f = $('#role-name'); if (f && f.focus) f.focus(); }
   else if (a === 'role-cancel') { roleEdit = null; render(); }
@@ -297,6 +344,7 @@ async function saveRole() {
   if (raw !== '' || db.rates[id] != null) { const { error } = await sb.from('role_rates').upsert({ role_id: id, client_rate: rate, updated_at: new Date().toISOString() }); if (error) return fail('The role was saved, but not its rate', error); }
   toast(roleEdit === 'new' ? 'Role added' : 'Role saved'); roleEdit = null; await loadTeam(); render();
 }
+document.addEventListener('keydown', e => { if (!teamEdit || !e.target.closest || !e.target.closest('#teams-panel')) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveTeam(); } else if (e.key === 'Escape') { teamEdit = null; render(); } });
 document.addEventListener('keydown', e => { if (!roleEdit || !e.target.closest || !e.target.closest('#roles-panel')) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveRole(); } else if (e.key === 'Escape') { roleEdit = null; render(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ask')) { e.stopPropagation(); closeAsk(); } }, true);
@@ -304,7 +352,7 @@ window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; me = null; } });
 
 // Shared with the page modules (quotes.js and the ones that follow).
-const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, P, avail, activeOn, isAdmin, seesAll, render,
+const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
     const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();

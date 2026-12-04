@@ -47,7 +47,7 @@ function viewCapacity() {
     return ids.map(id => { const p = H.data.projects.find(x => x.id === id); if (!p) return '';
       return `<tr class="subrow"><td class="name" style="padding-left:34px">${mine(p) ? `<a class="lnk" href="#project-${p.id}">${esc(p.name)}</a>` : `<b>${esc(p.name)}</b>`}<small>${X.stageName(p)} · ${esc(cname(p))}</small></td>${per.map(d => { const v = sum(cap.filter(c => c.person_id === pe.id && c.project_id === id && c.period_start === d), c => +c.hours); return `<td class="cap l0">${v ? Math.round(v) + ' h' : '–'}</td>`; }).join('')}</tr>`; }).join('')
       || `<tr class="subrow"><td colspan="${per.length + 1}" class="mut" style="padding-left:34px">No project hours in these periods.</td></tr>`; };
-  const rows = people.map(pe => { const role = H.R(pe.role_id), av = H.avail(pe);
+  const rows = people.map(pe => { const role = H.TM(pe.team_id), av = H.avail(pe); // the team, not the role: roles are for admins only
     return `<tr class="click" data-act="pl-open" data-v="${pe.id}" tabindex="0" aria-expanded="${!!open[pe.id]}"><td class="name"><b>${open[pe.id] ? '▾' : '▸'} ${esc(pe.name)}</b><small>${role ? esc(role.name) + ' · ' : ''}${+pe.weekly_hours} h/week, ${pct(pe.project_share)} for projects = ${Math.round(av)} h per half-month</small></td>${per.map(d => {
       if (!H.activeOn(pe, d) && !H.activeOn(pe, P().endP(d))) return '<td class="cap l0"><b>–</b></td>';
       const s = hoursOf(pe.id, d, 'active'), b = incQuotes ? hoursOf(pe.id, d, 'quote') : 0, t = av ? (s + b) / av : 0, closed = P().endP(d) < T, worked = act[pe.id + '|' + d];

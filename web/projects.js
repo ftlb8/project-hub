@@ -89,7 +89,7 @@ function viewList() {
   <div class="panel"><div class="hd"><div class="row" style="gap:6px" role="group" aria-label="Stage">${chips}</div><div class="row" style="gap:6px" role="group" aria-label="Kind of project">${kinds}</div></div><div class="scroll"><table>
     <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Budget spent vs time elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${shown.map(({ p, s, y }, i) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
-      return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
+      return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
       <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
       ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td>` : ''}
       <td>${!s.started ? '<span class="mut">Not started</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
@@ -153,8 +153,8 @@ function viewProject(id) {
   const bva = (bud, act) => { bud = +bud || 0; act = +act || 0; return `<td class="n">${money(bud)}</td>${st ? `<td class="n">${money(act)}</td><td><div class="bar ${act > bud ? 'over' : ''}"><i style="width:${bud ? Math.min(100, act / bud * 100) : 0}%"></i></div></td><td class="n ${act > bud ? 'neg' : ''}">${money(bud - act)}</td>` : ''}`; };
   const totB = m ? s.budget : +s.pro.budget + +s.markup.budget + +s.pass.budget, totA = m ? a.cost : +s.pro.actual + +s.markup.actual + +s.pass.actual;
   const hasCR = s.lines.some(l => l.client_rate != null), hasCost = s.lines.some(l => l.cost_rate != null);
-  const team = s.lines.map(l => { const pe = l.person_id && H.P(l.person_id), role = H.R(l.role_id || (pe && pe.role_id)), fc = +l.actual_hours + +l.remaining_hours;
-    return `<tr><td>${pe ? esc(pe.name) : '<span class="mut">Person not decided</span>'}${l.note ? `<div class="note" style="white-space:normal;max-width:260px">${esc(l.note)}</div>` : ''}</td><td>${role ? esc(role.name) : '–'}</td><td>${l.manual ? 'By hand' : 'Even'}</td>
+  const team = s.lines.map(l => { const pe = l.person_id && H.P(l.person_id), role = pe ? H.TM(pe.team_id) : H.R(l.role_id), fc = +l.actual_hours + +l.remaining_hours;
+    return `<tr><td>${pe ? esc(pe.name) : '<span class="mut">Person not decided</span>'}${l.note ? `<div class="note" style="white-space:normal;max-width:260px">${esc(l.note)}</div>` : ''}</td><td>${role ? esc(role.name) + (pe ? '' : ' (role)') : '–'}</td><td>${l.manual ? 'By hand' : 'Even'}</td>
       ${hasCR ? `<td class="n">${money(l.client_rate)}/h</td>` : ''}${hasCost ? `<td class="n">${money(l.cost_rate)}/h</td>` : ''}<td class="n">${hrs(l.hours)}</td>
       ${st ? `<td class="n">${hrs(l.actual_hours)}</td><td><div class="bar ${+l.actual_hours > +l.hours ? 'over' : ''}"><i style="width:${+l.hours ? Math.min(100, l.actual_hours / l.hours * 100) : 0}%"></i></div></td><td class="n">${hrs(l.remaining_hours)}</td><td class="n ${fc > +l.hours + .5 ? 'neg' : ''}">${hrs(fc)}</td>` : ''}</tr>`; }).join('');
   const tname = { pro: 'Pro forecaster payment', markup: 'Other cost', pass: 'Pass-through paid out' };
@@ -163,7 +163,7 @@ function viewProject(id) {
     ${det.actual.map(e => `<tr><td>${dlabel(e.cost_date)}</td><td>${esc(e.label)}</td><td>${tname[e.type]}</td><td class="n">${money(e.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing recorded yet.</td></tr>'}
     ${p.stage === 'active' ? `<tr><td>${dlabel(today())}</td><td><input id="act-l" placeholder="Description" aria-label="Description" style="width:100%"></td><td><select id="act-t" aria-label="Type">${Object.entries(tname).filter(([k]) => !int || k !== 'pass').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td class="n"><input id="act-a" type="number" min="0" step="100" placeholder="0" aria-label="Amount" style="width:110px"> <button class="sm" data-act="p-cost" data-v="${id}">Record</button></td></tr>` : ''}</tbody></table></div></div>` : '';
   return `<a class="back" href="#projects">← Projects</a>
-  <div class="row spread"><div><div class="row"><h1>${esc(p.name)}</h1><span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
+  <div class="row spread"><div><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
     ${p.description ? `<p style="margin:8px 0 10px;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
     <p class="sub">${esc(int ? 'Internal project' : cname(p))} · ${dlabel(p.start_date)} to ${dlabel(p.end_date)} · Owner ${esc(pname(p.owner_id))}${coords.length ? ' · Coordinators ' + coords.map(esc).join(', ') : ''}</p>
     ${parent ? `<p class="sub" style="margin-top:6px">Follow-on of <a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a></p>` : ''}${kids.length ? `<p class="sub" style="margin-top:6px">Follow-on projects: ${kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')}</p>` : ''}
@@ -179,7 +179,7 @@ function viewProject(id) {
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
     <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
   <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time logs'}</span></div><div class="scroll"><table>
-    <thead><tr><th>Person</th><th>Role</th><th>Spread</th>${hasCR ? '<th class="n">Client rate</th>' : ''}${hasCost ? '<th class="n">Cost rate today</th>' : ''}<th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Still planned</th><th class="n">Forecast</th>' : ''}</tr></thead>
+    <thead><tr><th>Person</th><th>Team</th><th>Spread</th>${hasCR ? '<th class="n">Client rate</th>' : ''}${hasCost ? '<th class="n">Cost rate today</th>' : ''}<th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Still planned</th><th class="n">Forecast</th>' : ''}</tr></thead>
     <tbody>${team || '<tr><td colspan="9" class="mut">No one on this project yet.</td></tr>'}<tr class="total"><td colspan="${3 + (hasCR ? 1 : 0) + (hasCost ? 1 : 0)}">Total</td><td class="n">${hrs(s.hours)}</td>${st ? `<td class="n">${hrs(s.actual_hours)}</td><td></td><td class="n">${hrs(s.remaining_hours)}</td><td class="n">${hrs(+s.actual_hours + +s.remaining_hours)}</td>` : ''}</tr></tbody></table></div></div>
   ${det.pro.length || det.costs.length ? `<div class="panel"><div class="hd"><h2>Pro forecasters and other costs</h2><span class="note">Budgeted lines</span></div><div class="scroll"><table>
     <thead><tr><th>Line</th><th>Category</th><th>Notes</th><th>Treatment</th><th class="n">Budget</th></tr></thead><tbody>
@@ -237,6 +237,11 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   if (t.tagName === 'TR' && e.target.closest('a,input,select,textarea,button,label')) return;
   const a = t.dataset.act, v = t.dataset.v, o = t.dataset.o;
+  if (a === 'p-copy') { // the short link, for pasting into Slack; whoever opens it sees the project with their own access
+    const url = location.origin + location.pathname + '#' + v;
+    try { await navigator.clipboard.writeText(url); toast('Link copied: ' + url); } catch (err) { toast('Copy this link: ' + url); }
+    return;
+  }
   if (a === 'p-filter') { filter = v; H.render(); }
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
