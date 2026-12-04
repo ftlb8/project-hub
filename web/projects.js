@@ -5,7 +5,7 @@ const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 // A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
 const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 
-let ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
+let ctEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
@@ -64,8 +64,9 @@ async function loadDetail2(id) {
   const ah = hx[0], sl = hx[1], ph = hx[2] || {};
   if (ph.error) fail('Could not load the logged hours', ph.error);
   for (const r of [pl, cl, ac, mo, ah, sl]) if (r.error) { fail('Could not load the project', r.error); break; }
+  const planAll = {}; for (const l of sl.data || []) for (const x of l.staff_line_periods) planAll[x.period_start] = (planAll[x.period_start] || 0) + +x.hours; // every line, role-only ones too
   const plan = {}; for (const l of sl.data || []) if (l.person_id) for (const x of l.staff_line_periods) { plan[l.person_id] = plan[l.person_id] || {}; plan[l.person_id][x.period_start] = (plan[l.person_id][x.period_start] || 0) + +x.hours; }
-  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, hours: ah.data || [], ph: (Array.isArray(ph.data) ? ph.data : []).filter(x => x && x.source), plan, extra: keep || [], typed: {} };
+  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, hours: ah.data || [], ph: (Array.isArray(ph.data) ? ph.data : []).filter(x => x && x.source), plan, planAll, extra: keep || [], typed: {} };
 }
 async function refresh(id) { await H.reloadAll(); if (id) await loadDetail(id); H.render(); }
 
@@ -112,6 +113,48 @@ function viewList() {
 }
 
 /* ---------- project page ---------- */
+/* ---------- Overview charts ----------
+   Two at most. Hours: what was planned against what was logged, running total by half-month (before the start: the plan per half-month).
+   Price: how the price splits into our costs and the margin. One accent for the thing to watch, neutral greys for the rest. */
+function charts(p, s, m, int) {
+  const P = H.period, MON = H.MON, per = []; if (p.start_date && p.end_date && p.end_date >= p.start_date) for (let n = P.pi(p.start_date); n <= P.pi(p.end_date) && per.length < 72; n++) per.push(P.pOf(n));
+  const plab = d => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}–${+P.endP(d).slice(8)}, ${d.slice(0, 4)}`;
+  let hours = '';
+  if (per.length && sum(per, d => det.planAll[d] || 0) > 0) {
+    const st = s.started, T = today(), W = 560, Ht = 210, L = 46, R = st ? 96 : 12, Tp = 12, B = 26, pw = W - L - R, ph = Ht - Tp - B;
+    const ids = [...new Set([...det.hours.map(r => r.person_id), ...det.ph.map(r => r.person_id)])];
+    const eff = (pid, d) => { const l = det.ph.find(x => x.person_id === pid && x.period_start === d && x.source === 'log'); if (l) return +l.hours; const g = det.hours.find(x => x.person_id === pid && x.period_start === d); if (g) return +g.hours || 0; const e = det.ph.find(x => x.person_id === pid && x.period_start === d && x.source === 'estimate'); return e ? +e.hours : 0; };
+    const plan = per.map(d => det.planAll[d] || 0), done = per.filter(d => d <= T), act = done.map(d => sum(ids, pid => eff(pid, d)));
+    const cum = a => { let t = 0; return a.map(v => (t += v)); }, cp = cum(plan), ca = cum(act);
+    const max = st ? Math.max(cp[cp.length - 1], ca.length ? ca[ca.length - 1] : 0, 1) : Math.max(...plan, 1), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(x => max / x <= 4) || 10000, top = Math.ceil(max / step) * step;
+    const x = i => L + (per.length === 1 ? pw / 2 : st ? pw * i / (per.length - 1) : pw * (i + .5) / per.length), y = v => Tp + ph - ph * v / top;
+    const grid = []; for (let v = 0; v <= top; v += step) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="cg"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" class="ct">${v.toLocaleString('en-US')}</text>`);
+    const every = Math.ceil(per.length / 8), xl = per.map((d, i) => i % every ? '' : `<text x="${x(i)}" y="${Ht - 8}" text-anchor="middle" class="ct">${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}</text>`).join('');
+    const path = a => a.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+    let marks;
+    if (st) { const ey = y(cp[cp.length - 1]), ay = ca.length ? y(ca[ca.length - 1]) : null, near = ay != null && done.length === per.length && Math.abs(ey - ay) < 14;
+      marks = `<path d="${path(cp)}" class="cl plan"/>${ca.length ? `<path d="${path(ca)}" class="cl act"/>` : ''}
+        ${per.map((d, i) => `<circle cx="${x(i)}" cy="${y(cp[i])}" r="7" class="chit"><title>${plab(d)}: ${hrs(cp[i])} planned by then${i < ca.length ? ', ' + hrs(ca[i]) + ' logged' : ''}</title></circle>`).join('')}
+        ${ca.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" class="cdot"><title>${plab(per[i])}: ${hrs(v)} logged by then, ${hrs(cp[i])} planned</title></circle>`).join('')}
+        <text x="${W - R + 8}" y="${ey + (near ? -6 : 4)}" class="cv">${hrs(cp[cp.length - 1])}</text>
+        ${ca.length ? `<text x="${Math.min(x(ca.length - 1) + 8, W - R + 8)}" y="${ay + (near ? 14 : ay > ey ? 14 : -6)}" class="cv a">${hrs(ca[ca.length - 1])}</text>` : ''}`;
+    } else { const bw = Math.max(4, Math.min(34, pw / per.length - 2));
+      marks = per.map((d, i) => plan[i] > 0 ? `<rect x="${x(i) - bw / 2}" y="${y(plan[i])}" width="${bw}" height="${Tp + ph - y(plan[i])}" rx="3" class="cbar"><title>${plab(d)}: ${hrs(plan[i])} planned</title></rect>` : '').join(''); }
+    const diff = st && ca.length ? ca[ca.length - 1] - cp[ca.length - 1] : 0;
+    hours = `<div class="panel chart"><div class="hd"><h2>${st ? 'Hours: planned against logged' : 'Planned hours by half-month'}</h2><span class="note">${st ? (ca.length ? (Math.abs(diff) < 1 ? 'On plan so far' : hrs(Math.abs(diff)) + (diff > 0 ? ' more' : ' fewer') + ' than planned so far') : 'Nothing logged yet') : hrs(sum(plan, v => v)) + ' in total'}</span></div>
+      <div class="bd">${st ? '<div class="cleg"><span><i class="plan"></i>Planned, running total</span><span><i class="act"></i>Logged, running total</span></div>' : ''}
+      <svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="${st ? 'Running total of planned and logged staff hours by half-month' : 'Planned staff hours in each half-month'}">${grid.join('')}${xl}${marks}</svg></div></div>`;
+  }
+  let split = '';
+  if (m && !int && +s.price > 0) {
+    const f = s.started ? s.forecast : s.base, price = +s.price, staff = +f.staff_cost || 0, oh = +f.overhead || 0, other = Math.max(0, (+f.own || 0) - staff - oh), mg = +f.margin || 0, whole = Math.max(price, staff + other + oh);
+    const seg = [['Our staff cost', staff, 's1'], ['Pro forecasters and other costs', other, 's2'], ['Overhead on our costs', oh, 's3'], [mg >= 0 ? 'Margin' : 'Over the price', Math.abs(mg), mg >= 0 ? 'mg' : 'neg']].filter(x => x[1] > 0);
+    split = `<div class="panel chart"><div class="hd"><h2>Where the price goes</h2><span class="note">${s.started ? (p.stage === 'completed' ? 'Final figures' : 'Forecast at completion') : 'As budgeted'} · price ${money(price)}</span></div>
+      <div class="bd stack" style="gap:14px"><div class="sbar" role="img" aria-label="Split of the price into costs and margin">${seg.map(([l, v, c]) => `<i class="${c}" style="flex:${v / whole}" title="${l}: ${money(v)}, ${pct(v / price)} of the price"></i>`).join('')}</div>
+      <table class="sleg"><tbody>${seg.map(([l, v, c]) => `<tr><td><i class="${c}"></i>${l}</td><td class="n">${money(v)}</td><td class="n">${pct(v / price)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  return hours || split ? `<div class="pcharts">${hours}${split}</div>` : '';
+}
 // Scenarios of a quote, side by side. On an open quote each one opens in the editor; afterwards they are a record of what was considered.
 function scenariosPanel(p, int) {
   const X = H.scn, list = X ? X.of(p.id) : []; if (!list.length) return '';
@@ -147,7 +190,7 @@ function viewProject(id) {
   const prog = gname(p.programme_id), ed = hdEdit === id && H.seesAll(), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const details = `<div class="panel" id="p-details"><div class="hd"><h2>Details</h2>${H.seesAll() ? `<button class="sm" data-act="p-hd" data-v="${ed ? '' : id}">${ed ? 'Done' : 'Edit'}</button>` : ''}</div>
     <div class="bd stack" style="gap:14px"><dl class="facts">
-      ${fact(int ? 'Kind' : 'Client', esc(int ? 'Internal project' : cname(p)))}${fact('Dates', dlabel(p.start_date) + ' to ' + dlabel(p.end_date))}${fact('Owner', esc(pname(p.owner_id)))}${fact('Coordinators', coords.length ? coords.map(esc).join(', ') : '–')}
+      ${fact(int ? 'Kind' : 'Client', int ? 'Internal project' : p.client_id ? `<a class="lnk" href="#client-${p.client_id}">${esc(cname(p))}</a>` : esc(cname(p)))}${fact('Dates', dlabel(p.start_date) + ' to ' + dlabel(p.end_date))}${fact('Owner', esc(pname(p.owner_id)))}${fact('Coordinators', coords.length ? coords.map(esc).join(', ') : '–')}
       ${fact('Programme', ed ? `<select id="p-prog" data-proj="${id}" aria-label="Part of programme"><option value="">None</option>${(D().programmes || []).map(g => `<option value="${g.id}" ${p.programme_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : prog ? `<a class="lnk" href="#programme-${p.programme_id}">${esc(prog.name)}</a>` : '–')}
       ${ed && H.isAdmin() ? fact('Product', `<label class="row" style="gap:8px"><input type="checkbox" id="p-product" data-proj="${id}" ${p.is_product ? 'checked' : ''}><span>This is also a product</span></label>`) : ''}
       ${parent ? fact('Follow-on of', `<a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a>`) : ''}${kids.length ? fact('Follow-on projects', kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')) : ''}</dl>
@@ -201,7 +244,11 @@ function viewProject(id) {
   if (ptabId !== id) { ptabId = id; ptab = 'overview'; } // another project opens on Overview
   // The page is split into tabs. Money only exists for people who see money, on client projects.
   const delivery = `${H.deliv ? H.deliv.panel(id, { contract: det.money.contract_url, internal: int }) : ''}${hoursPanel(p, s)}${costs}`;
-  const contract = m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label></div></div>` : '';
+  const cu = det.money.contract_url || '', cte = ctEdit === id || !cu;
+  const contract = m && st && !int ? `<div class="panel" id="p-contract"><div class="hd"><h2>Signed contract</h2>${cu && !cte ? `<button class="sm" data-act="p-ct-edit" data-v="${id}">Edit</button>` : ''}</div>
+    <div class="bd row" style="align-items:flex-end;gap:12px">${cte ? `<label class="f" style="flex:1;min-width:220px">Link to the signed contract<input id="contract" type="text" inputmode="url" autocomplete="off" value="${esc(cu)}" placeholder="Paste the Drive or Dropbox link"></label>
+      <button class="primary" data-act="p-ct-save" data-v="${id}">${cu ? 'Save link' : 'Add link'}</button>${cu ? '<button data-act="p-ct-cancel">Cancel</button>' : ''}`
+      : `<a class="lnk" href="${esc(cu)}" target="_blank" rel="noopener">Open the signed contract</a><span class="note" style="overflow-wrap:anywhere">${esc(cu)}</span>`}</div></div>` : '';
   const tabs = [['overview', 'Overview'], ['budget', 'Budget'], ['delivery', 'Delivery'], ...(margin || payments ? [['money', 'Money']] : [])], tab = tabs.some(t => t[0] === ptab) ? ptab : 'overview';
   return `<a class="back" href="#projects">← Projects</a>
   <div class="row spread" style="align-items:flex-start"><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
@@ -209,8 +256,8 @@ function viewProject(id) {
   ${p.description ? `<p style="margin:0;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
   ${details}
   ${tabs.length > 1 ? `<div class="row ptabs" role="tablist" aria-label="Sections of this project">${tabs.map(([k, l]) => `<button role="tab" data-act="p-tab" data-v="${k}" aria-selected="${k === tab}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>` : ''}
-  ${tab === 'overview' ? `${decide}<div class="stats">${stats}</div>`
-  : tab === 'money' ? `${margin}${payments}${contract}`
+  ${tab === 'overview' ? `${decide}<div class="stats">${stats}</div>${charts(p, s, m, int)}${contract}`
+  : tab === 'money' ? `${margin}${payments}`
   : tab === 'delivery' ? (delivery || '<div class="panel"><div class="bd"><p class="sub" style="margin:0">Nothing here yet. Deliverables, hours worked and recorded costs appear once the project has them.</p></div></div>')
   : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
@@ -281,6 +328,12 @@ document.addEventListener('click', async e => {
   }
   if (a === 'p-hd') { hdEdit = v || null; H.render(); }
   else if (a === 'p-tab') { ptab = v; H.render(); }
+  else if (a === 'p-ct-edit') { ctEdit = v; H.render(); const i = $('#contract'); if (i) i.focus(); }
+  else if (a === 'p-ct-cancel') { ctEdit = null; H.render(); }
+  else if (a === 'p-ct-save') { const url = ($('#contract').value || '').trim();
+    if (url && !/^https?:\/\/\S+$/i.test(url)) { toast('Paste the full link, starting with https://'); $('#contract').focus(); return; }
+    const { error } = await sb.from('project_money').update({ contract_url: url }).eq('project_id', v); if (error) return fail('Could not save the contract link', error);
+    toast(url ? 'Contract link saved' : 'Contract link removed'); det.money.contract_url = url; ctEdit = null; H.render(); }
   else if (a === 'p-filter') { filter = v; H.render(); }
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
@@ -335,7 +388,5 @@ document.addEventListener('change', async e => {
     const { error } = await sb.from('payments').update({ deliverable_id: t.value || null }).eq('id', x.id); if (error) return fail('Could not save when the instalment is raised', error);
     toast(t.value ? 'Instalment will be raised when it is delivered' : 'Instalment will be raised on its date'); await refresh(x.project_id); return;
   }
-  if (t.id !== 'contract') return;
-  const { error } = await sb.from('project_money').update({ contract_url: t.value.trim() }).eq('project_id', t.dataset.proj); if (error) return fail('Could not save the contract link', error);
-  toast('Contract link saved'); det.money.contract_url = t.value.trim(); H.render();
+
 });

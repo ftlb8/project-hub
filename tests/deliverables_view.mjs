@@ -91,7 +91,7 @@ const pay_html = html.slice(html.indexOf('Invoices and payments'));
 check('payments panel: "Raised when" select per instalment with every deliverable and "On a date"', count(pay_html, /data-paydel=/g) === 3 && /<option value="">On a date<\/option><option value="v1" >Report 1/.test(pay_html) && /data-paydel="y2"[^>]*><option value="">On a date<\/option>.*?<option value="v4" selected>Report 4/s.test(pay_html) && /Raised when/.test(pay_html));
 check('payments panel: Ready to invoice pill next to the status of the ready instalment only', count(pay_html, /Ready to invoice/g) === 1 && /pill[^>]*>Overdue to invoice<\/span> <span class="pill watch">Ready to invoice/.test(pay_html));
 check('project page (active, admin): no primary button added by the panel; one colour block at most', !/primary/.test(pn) && colourBlocks(html) <= 1);
-check('old contract panel no longer repeats the link', !/No contract linked yet/.test(html) && /id="contract"/.test(html));
+check('contract panel on Overview: saved link with Edit, or a field with Add link', !/No contract linked yet/.test(html) && /id="p-contract"/.test(html) && (/data-act="p-ct-edit"/.test(html) || /data-act="p-ct-save"/.test(html)));
 
 html = await page('p5'); check('completed project also has the panel, with its late deliverable', /Milestones and deliverables/.test(html) && /Echo wrap/.test(panelOf(html)) && /pill risk">Late</.test(panelOf(html)));
 html = await page('p3'); check('quote (not signed): no panel', !/Milestones and deliverables/.test(html));

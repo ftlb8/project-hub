@@ -2,7 +2,7 @@
 // Owners and coordinators only see the clients they have a project with.
 const H = window.Hub, { sb, $, esc, money, pct, dlabel, toast, fail } = H;
 
-let details = {};
+let details = {}, cEdit = null; // cEdit: the client whose details are open for editing
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const mcls = v => v < 0 ? 'neg' : '';
@@ -50,11 +50,15 @@ function viewClient(id) {
       <td><span class="pill ${X.pillCls(p)}">${X.stageName(p)}</span></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
       ${m ? `<td class="n">${money(price)}${s.contracted ? '' : ' <span class="mut">est.</span>'}</td><td class="n ${mcls(s.forecast.margin)}">${price ? pct(s.forecast.margin / price) : '–'}</td><td class="n">${s.started ? money(y.inv) : '–'}</td><td class="n">${s.started ? money(y.paid) : '–'}</td>` : ''}
       <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || '<tr><td colspan="9" class="mut">No projects yet.</td></tr>'}</tbody></table></div></div>
-  <div class="panel"><div class="hd"><h2>Client details</h2><span class="note">Changes save when you leave a field</span></div><div class="bd stack" style="gap:12px"><div class="fields">
-    <label class="f">Name<input id="c-name" data-ck="name" data-cid="${cl.id}" value="${esc(cl.name)}"></label>
-    <label class="f">Type<select id="c-type" data-ck="type" data-cid="${cl.id}">${TYPES.map(t => `<option ${cl.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <label class="f">Main contact<input id="c-contact" data-ck="contact" data-cid="${cl.id}" value="${esc(d.contact || '')}"></label></div>
-    <label class="f">Notes<textarea id="c-notes" data-ck="notes" data-cid="${cl.id}">${esc(d.notes || '')}</textarea></label></div></div>`;
+  ${cEdit === cl.id ? `<div class="panel" id="c-details"><div class="hd"><h2>Client details</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
+    <label class="f">Name<input id="c-name" value="${esc(cl.name)}"></label>
+    <label class="f">Type<select id="c-type">${TYPES.map(t => `<option ${cl.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="f">Main contact<input id="c-contact" value="${esc(d.contact || '')}"></label></div>
+    <label class="f">Notes<textarea id="c-notes">${esc(d.notes || '')}</textarea></label>
+    <div class="row"><button class="primary" data-act="c-save" data-v="${cl.id}">Save</button><button data-act="c-cancel">Cancel</button></div></div></div>`
+  : `<div class="panel" id="c-details"><div class="hd"><h2>Client details</h2><button class="sm" data-act="c-edit" data-v="${cl.id}">Edit</button></div><div class="bd stack" style="gap:14px"><dl class="facts">
+    <div><dt>Name</dt><dd>${esc(cl.name)}</dd></div><div><dt>Type</dt><dd>${esc(cl.type)}</dd></div><div><dt>Main contact</dt><dd>${esc(d.contact || '–')}</dd></div></dl>
+    <dl class="facts" style="grid-template-columns:1fr"><div><dt>Notes</dt><dd style="white-space:pre-wrap">${esc(d.notes || '–')}</dd></div></dl></div></div>`}`;
 }
 
 H.pages.clients = { load, view: viewList };
@@ -67,13 +71,15 @@ document.addEventListener('click', async e => {
   if (a === 'c-open') H.go('client-' + v);
   else if (a === 'c-add') {
     const { data, error } = await sb.from('clients').insert({ name: 'New client', created_by: H.me.id }).select().single(); if (error) return fail('Could not add the client', error);
-    await sb.from('client_details').insert({ client_id: data.id }); await H.reloadAll(); H.go('client-' + data.id); toast('Client added. Give it a name');
+    await sb.from('client_details').insert({ client_id: data.id }); cEdit = data.id; await H.reloadAll(); H.go('client-' + data.id); toast('Client added. Give it a name');
+  }
+  else if (a === 'c-edit') { cEdit = v; H.render(); const i = $('#c-name'); if (i) i.focus(); }
+  else if (a === 'c-cancel') { cEdit = null; H.render(); }
+  else if (a === 'c-save') {
+    const name = ($('#c-name').value || '').trim(); if (!name) { toast('A client needs a name'); $('#c-name').focus(); return; }
+    const r1 = await sb.from('clients').update({ name, type: $('#c-type').value }).eq('id', v); if (r1.error) return fail('Could not save', r1.error);
+    const r2 = await sb.from('client_details').upsert({ client_id: v, contact: $('#c-contact').value.trim(), notes: $('#c-notes').value }); if (r2.error) return fail('Could not save', r2.error);
+    cEdit = null; toast('Client details saved'); await H.reloadAll(); H.render();
   }
 });
-document.addEventListener('change', async e => {
-  const t = e.target, k = t.dataset.ck, id = t.dataset.cid; if (!k) return; let error;
-  if (k === 'name' || k === 'type') { if (k === 'name' && !t.value.trim()) { toast('A client needs a name'); H.render(); return; } ({ error } = await sb.from('clients').update({ [k]: t.value.trim() }).eq('id', id)); }
-  else ({ error } = await sb.from('client_details').upsert({ client_id: id, contact: (details[id] || {}).contact || '', notes: (details[id] || {}).notes || '', [k]: t.value }));
-  if (error) return fail('Could not save', error);
-  toast('Saved'); await H.reloadAll(); H.render();
-});
+

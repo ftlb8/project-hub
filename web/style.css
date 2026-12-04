@@ -334,3 +334,17 @@ table.plist td.name{min-width:200px} table.plist td.n{white-space:nowrap} table.
 /* Project page tabs, and the quote name as a link-like button in the Quotes list */
 .ptabs{gap:6px;margin:2px 0}
 button.linkb.qname{font-size:inherit;color:var(--ink);text-decoration:none;text-align:left} button.linkb.qname:hover b{text-decoration:underline;text-underline-offset:3px}
+/* Overview charts. Planned is the neutral reference (grey, dashed); logged and margin carry the accent. */
+.pcharts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .cg{stroke:var(--line);stroke-width:1} .chart .ct{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.chart .cl{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round} .chart .cl.plan{stroke:var(--muted);stroke-dasharray:5 4} .chart .cl.act{stroke:var(--accent)}
+.chart .cdot{fill:var(--accent);stroke:var(--surface);stroke-width:2} .chart .chit{fill:transparent} .chart .cbar{fill:var(--accent)}
+.chart .cv{font-size:12px;font-weight:600;fill:var(--muted);font-variant-numeric:tabular-nums} .chart .cv.a{fill:var(--ink)}
+.cleg{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:8px;font-size:12px;color:var(--body)} .cleg span{display:inline-flex;align-items:center;gap:7px}
+.cleg i{width:18px;height:0;border-top:2px solid var(--accent)} .cleg i.plan{border-top:2px dashed var(--muted)}
+.sbar{display:flex;gap:2px;height:22px} .sbar i{display:block;min-width:3px;border-radius:4px}
+.sbar i.s1,.sleg i.s1{background:var(--muted)} .sbar i.s2,.sleg i.s2{background:color-mix(in srgb,var(--muted) 60%,var(--surface))} .sbar i.s3,.sleg i.s3{background:color-mix(in srgb,var(--muted) 32%,var(--surface))}
+.sbar i.mg,.sleg i.mg{background:var(--accent)} .sbar i.neg,.sleg i.neg{background:var(--bad)}
+table.sleg td{padding:6px 0;border-bottom:1px solid var(--line);white-space:normal} table.sleg tr:last-child td{border-bottom:0} table.sleg td.n{padding-left:16px;white-space:nowrap;width:1%}
+table.sleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:9px}
