@@ -10,7 +10,8 @@ let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0
 
 const seesMoney = () => H.me.access_level !== 'coord';
 const ownerLevel = p => ['admin', 'padmin', 'owner'].includes(p.access_level);
-const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id);
+const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id)
+  || !!(H.proj && H.proj.ov()[p.id]); // the database's own answer, which also covers the test user's projects
 const clientName = p => p.type === 'internal' ? 'Internal' : (q.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const r1 = n => Math.round(n * 10) / 10;
