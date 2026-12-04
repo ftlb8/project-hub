@@ -26,10 +26,10 @@ function chain(name) {
     ilike: (k, v) => { f.push(r => String(r[k]).toLowerCase() === String(v).toLowerCase()); return c; },
     eq: (k, v) => { f.push(r => r[k] === v); return c; },
     single: () => { one = true; return c; }, maybeSingle: () => { one = true; return c; },
-    insert: row => { const r = { id: 'n' + (++n), active: true, ...row }; rows.push(r); out = () => [r]; return c; },
+    insert: row => { const list = (Array.isArray(row) ? row : [row]).map(x => ({ id: 'n' + (++n), active: true, ...x })); rows.push(...list); out = () => list; return c; },
     update: patch => { out = () => { const hit = rows.filter(r => f.every(g => g(r))); hit.forEach(r => Object.assign(r, patch)); return hit; }; const run = out; out = () => (c._done = c._done || run()); return c; },
     upsert: row => { const key = name === 'role_rates' ? 'role_id' : 'id', hit = rows.find(r => r[key] === row[key]); if (hit) Object.assign(hit, row); else rows.push(row); out = () => [row]; return c; },
-    delete: () => c,
+    delete: () => { out = () => { for (let i = rows.length - 1; i >= 0; i--) if (f.every(g => g(rows[i]))) rows.splice(i, 1); return []; }; const run = out; out = () => (c._done = c._done || run()); return c; },
     then: (res, rej) => { let d = out(); if (!c._done) d = d.filter(r => f.every(g => g(r))); return Promise.resolve({ data: one ? d[0] || null : d, error: null }).then(res, rej); },
   };
   const px = new Proxy(c, { get: (t, k) => k in t ? (typeof t[k] === 'function' && k !== 'then' ? (...a) => { t[k](...a); return px; } : t[k]) : () => px }); // any other filter is ignored

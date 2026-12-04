@@ -26,12 +26,36 @@ const WK = 52 / 24; // weeks in a half-month
 
 /* ---------- state ---------- */
 let session = null, me = null;
-let db = { roles: [], rates: {}, people: [], comp: [], teams: [] };
+let db = { roles: [], rates: {}, people: [], comp: [], teams: [], test: null, testProjects: [] };
 let ui = { person: null, mode: 'view', cost: false }; // Team page: which person is open, as saved text or as a form, and whether the cost-line row is open
 
 const R = id => db.roles.find(r => r.id === id);
 const TM = id => db.teams.find(t => t.id === id); // a person's team: what everyone sees in place of their role
 // Roles and client rates: saved rows that read as text. One row at a time opens for editing; roles are never deleted, only deactivated.
+// Test user: a sign-in the admin controls, to see what each access level sees. Hidden from every list.
+let tu = null; // what is being edited in the panel: { level, projects: Set } (and email before it exists)
+const TLEVELS = Object.entries(LEVELS).filter(([k]) => k !== 'admin');
+function testPanel() {
+  const t = db.test, ps = ((Hub.data && Hub.data.projects) || []).filter(p => p.stage === 'quote' || p.stage === 'active').sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+  if (!tu || tu.id !== (t ? t.id : null)) tu = { id: t ? t.id : null, level: t ? t.access_level : 'coord', projects: new Set(db.testProjects) };
+  const lv = `<label class="f" style="max-width:240px">Access level<select id="tu-level">${TLEVELS.map(([k, l]) => `<option value="${k}" ${tu.level === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const note = `<p class="note" style="margin:0">Use this to see what each access level sees. Sign in as it in a second browser window, with \u201cUse another Google account\u201d on the sign-in screen. It appears in no list and gets no reminders, and it cannot be an admin. Anything saved while signed in as it is real data.</p>`;
+  if (!t) return `<div class="panel" id="test-panel"><div class="hd"><h2>Test user</h2></div><div class="bd stack" style="gap:14px">${note}
+    <div class="row" style="align-items:flex-end"><label class="f" style="flex:1;min-width:240px;max-width:360px">Google account it signs in with<input id="tu-email" type="email" placeholder="a Google address you control"></label>${lv}<button data-act="tu-create">Create test user</button></div></div></div>`;
+  const dirty = tu.level !== t.access_level || tu.projects.size !== db.testProjects.length || db.testProjects.some(id => !tu.projects.has(id));
+  return `<div class="panel" id="test-panel"><div class="hd"><h2>Test user</h2><span class="note">${esc(t.email || '')}</span><button class="sm" data-act="tu-remove">Remove</button></div><div class="bd stack" style="gap:14px">${note}
+    ${lv}
+    <div><span class="note">Projects it is on. A coordinator or owner sees only these; what it sees inside them depends on the level above.</span>
+      <div class="row" style="gap:6px;margin-top:8px">${ps.map(p => `<button class="sm" data-act="tu-proj" data-v="${p.id}" aria-pressed="${tu.projects.has(p.id)}">${esc((p.code ? p.code + ' ' : '') + p.name)}</button>`).join('') || '<span class="mut">No open projects.</span>'}</div></div>
+    <div class="row"><button ${dirty ? 'class="primary"' : 'disabled'} data-act="tu-save">Save</button>${dirty ? '<span class="note">Not saved yet. The test user sees the change on its next page load.</span>' : ''}</div></div></div>`;
+}
+async function saveTest() {
+  const t = db.test; if (!t) return;
+  const { error } = await sb.from('people').update({ access_level: tu.level }).eq('id', t.id); if (error) return fail('Could not save the test user', error);
+  const del = await sb.from('test_projects').delete().eq('person_id', t.id); if (del.error) return fail('Could not update its projects', del.error);
+  if (tu.projects.size) { const ins = await sb.from('test_projects').insert([...tu.projects].map(project_id => ({ person_id: t.id, project_id }))); if (ins.error) return fail('Could not update its projects', ins.error); }
+  toast('Test user saved: ' + LEVELS[tu.level] + ', on ' + tu.projects.size + (tu.projects.size === 1 ? ' project' : ' projects')); tu = null; await loadTeam(); render();
+}
 // Teams: what everyone sees next to a person's name. Same saved-rows pattern as roles.
 let teamEdit = null; // a team id, 'new', or null
 function teamsPanel() {
@@ -83,11 +107,14 @@ async function loadTeam() {
   // Who has which role is kept in its own table that only admins can read; for them it is merged onto each person as role_id.
   const q = { roles: sb.from('roles').select('*').order('name'), people: sb.from('people').select('*').order('name'), teams: sb.from('teams').select('*').order('name') };
   if (seesAll()) q.rates = sb.from('role_rates').select('*');
-  if (isAdmin()) { q.comp = sb.from('comp_history').select('*'); q.proles = sb.from('person_roles').select('id,role_id'); }
+  if (isAdmin()) { q.comp = sb.from('comp_history').select('*'); q.proles = sb.from('person_roles').select('id,role_id'); q.tproj = sb.from('test_projects').select('person_id,project_id'); }
   const keys = Object.keys(q), res = await Promise.all(keys.map(k => q[k])), r = {};
   for (let i = 0; i < keys.length; i++) { if (res[i].error) { fail('Could not load the team', res[i].error); return; } r[keys[i]] = res[i].data || []; }
   const roleOf = Object.fromEntries((r.proles || []).map(x => [x.id, x.role_id]));
-  db.roles = r.roles; db.teams = r.teams; db.people = r.people.map(p => ({ ...p, role_id: roleOf[p.id] || null }));
+  db.roles = r.roles; db.teams = r.teams; 
+  // The test user is kept out of db.people, so it appears in no list, picker or count. Signed in as the test user, you do see yourself.
+  db.test = r.people.find(p => p.is_test) || null; db.testProjects = (r.tproj || []).filter(x => db.test && x.person_id === db.test.id).map(x => x.project_id);
+  db.people = r.people.filter(p => !p.is_test || (me && p.id === me.id)).map(p => ({ ...p, role_id: roleOf[p.id] || null }));
   db.rates = {}; for (const x of r.rates || []) db.rates[x.role_id] = +x.client_rate;
   db.comp = r.comp || [];
 }
@@ -100,7 +127,8 @@ function viewSignIn(msg) {
     <p class="sub">Time, quotes, project budgets and capacity for Metaculus.</p>
     ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
     <div><button class="primary" data-act="signin">Sign in with Google</button></div>
-    <p class="note">Use your Metaculus Google account. Access is given by an admin.</p></div></div>`;
+    <p class="note">Use your Metaculus Google account. Access is given by an admin.</p>
+    <p class="note" style="margin:0"><button class="linkb" data-act="signin" data-v="any">Use another Google account</button></p></div></div>`;
 }
 function viewNoAccess() {
   $('#nav').innerHTML = ''; $('#subnav').innerHTML = '';
@@ -230,7 +258,8 @@ function viewTeam() {
     <tbody>${gone.map(x => `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
       <td class="wrapc">${R(x.role_id) ? esc(R(x.role_id).name) : '<span class="mut">No role</span>'}</td><td>${dlabel(x.end_date)}</td><td>${x.start_date ? dlabel(x.start_date) : '<span class="mut">–</span>'}</td><td class="n">${+x.weekly_hours} h</td></tr>`).join('')}</tbody></table></div>
     <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">They cannot sign in and do not count for capacity. Their time logs and costs stay in past figures. Click a person to see or change their details; clearing the end date brings them back.</p></div>` : ''}</div>` : ''}
-  ${rolesPanel()}`;
+  ${rolesPanel()}
+  ${testPanel()}`;
 }
 
 async function savePerson() {
@@ -278,7 +307,7 @@ document.addEventListener('click', async e => {
   const a = t.dataset.act, v = t.dataset.v;
   if (a === 'signin') {
     try { if (location.hash && !location.hash.includes('access_token')) sessionStorage.setItem('after-signin', location.hash); } catch (e) { /* storage blocked: they land on Home */ }
-    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: 'metaculus.com', prompt: 'select_account' } } });
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: v === 'any' ? { prompt: 'select_account' } : { hd: 'metaculus.com', prompt: 'select_account' } } }); // 'any' is for the test user; the database still only lets in addresses on the Team page
     if (error) fail('Could not start sign-in', error);
   }
   else if (a === 'signout') { await sb.auth.signOut(); session = null; me = null; history.replaceState(null, '', location.pathname); viewSignIn(); }
@@ -315,6 +344,23 @@ document.addEventListener('click', async e => {
       'Work that used this line falls back to the nearest remaining one, and project costs and margins are recalculated.', 'Yes, remove', async () => {
         const { error } = await sb.from('comp_history').delete().eq('id', v); if (error) return fail('Could not remove it', error); toast('Cost line removed'); await loadTeam(); render(); });
   }
+  else if (a === 'tu-proj') { if (tu.projects.has(v)) tu.projects.delete(v); else tu.projects.add(v); tu.level = $('#tu-level').value; render(); }
+  else if (a === 'tu-save') { tu.level = $('#tu-level').value; await saveTest(); }
+  else if (a === 'tu-create') {
+    const email = ($('#tu-email').value || '').trim().toLowerCase(), level = $('#tu-level').value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Enter the Google address it will sign in with'); $('#tu-email').focus(); return; }
+    if (db.people.some(p => (p.email || '').toLowerCase() === email)) { toast('That address already belongs to someone on the team'); return; }
+    const { error } = await sb.from('people').insert({ name: 'Test user', email, kind: 'Employee', weekly_hours: 40, project_share: 0.8, access_level: level, is_test: true });
+    if (error) return fail(/people_email_key/.test(error.message) ? 'That email is already on the list' : 'Could not create the test user', error);
+    toast('Test user created'); tu = null; await loadTeam(); render();
+  }
+  else if (a === 'tu-remove') {
+    ask('Remove the test user?', [`<span>Sign-in</span><b>${esc(db.test.email || '')}</b>`], 'It can no longer sign in. If it has saved time logs or other records, it is switched to No access instead, and those records stay.', 'Yes, remove', async () => {
+      const { error } = await sb.from('people').delete().eq('id', db.test.id);
+      if (error) { const off = await sb.from('people').update({ access_level: 'none' }).eq('id', db.test.id); if (off.error) return fail('Could not remove the test user', off.error); toast('It has records, so it was switched to No access'); }
+      else toast('Test user removed');
+      tu = null; await loadTeam(); render(); });
+  }
   else if (a === 'team-add') { teamEdit = teamEdit === 'new' ? null : 'new'; render(); const f = $('#team-name'); if (f && f.focus) f.focus(); }
   else if (a === 'team-edit') { teamEdit = v; render(); const f = $('#team-name'); if (f && f.focus) f.focus(); }
   else if (a === 'team-cancel') { teamEdit = null; render(); }
@@ -347,6 +393,7 @@ async function saveRole() {
 document.addEventListener('keydown', e => { if (!teamEdit || !e.target.closest || !e.target.closest('#teams-panel')) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveTeam(); } else if (e.key === 'Escape') { teamEdit = null; render(); } });
 document.addEventListener('keydown', e => { if (!roleEdit || !e.target.closest || !e.target.closest('#roles-panel')) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveRole(); } else if (e.key === 'Escape') { roleEdit = null; render(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
+document.addEventListener('change', e => { if (e.target.id === 'tu-level' && tu && db.test) { tu.level = e.target.value; render(); } }); // so Save lights up as soon as the level differs
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ask')) { e.stopPropagation(); closeAsk(); } }, true);
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; me = null; } });

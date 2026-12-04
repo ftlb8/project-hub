@@ -315,3 +315,8 @@ td.scope{width:60%;white-space:normal} td.scope textarea{display:block;width:100
 /* Project ID next to the title: a quiet chip that copies the short link */
 button.sm.pid{font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--muted);background:transparent}
 button.sm.pid:hover{color:var(--ink)}
+
+/* A button that reads as a quiet text link (sign-in screen) */
+button.linkb{background:none;border:0;padding:0;font:inherit;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+button.linkb:hover{color:var(--ink)}
+#test-panel button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
