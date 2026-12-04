@@ -107,13 +107,15 @@ async function loadTeam() {
   // Who has which role is kept in its own table that only admins can read; for them it is merged onto each person as role_id.
   const q = { roles: sb.from('roles').select('*').order('name'), people: sb.from('people').select('*').order('name'), teams: sb.from('teams').select('*').order('name') };
   if (seesAll()) q.rates = sb.from('role_rates').select('*');
-  if (isAdmin()) { q.comp = sb.from('comp_history').select('*'); q.proles = sb.from('person_roles').select('id,role_id'); q.tproj = sb.from('test_projects').select('person_id,project_id'); }
+  if (isAdmin()) { q.comp = sb.from('comp_history').select('*'); q.proles = sb.from('person_roles').select('id,role_id'); }
+  q.tproj = sb.from('test_projects').select('person_id,project_id'); // admins get every row, the test user its own, everyone else none
   const keys = Object.keys(q), res = await Promise.all(keys.map(k => q[k])), r = {};
   for (let i = 0; i < keys.length; i++) { if (res[i].error) { fail('Could not load the team', res[i].error); return; } r[keys[i]] = res[i].data || []; }
   const roleOf = Object.fromEntries((r.proles || []).map(x => [x.id, x.role_id]));
   db.roles = r.roles; db.teams = r.teams; 
   // The test user is kept out of db.people, so it appears in no list, picker or count. Signed in as the test user, you do see yourself.
   db.test = r.people.find(p => p.is_test) || null; db.testProjects = (r.tproj || []).filter(x => db.test && x.person_id === db.test.id).map(x => x.project_id);
+  db.tproj = r.tproj || [];
   db.people = r.people.filter(p => !p.is_test || (me && p.id === me.id)).map(p => ({ ...p, role_id: roleOf[p.id] || null }));
   db.rates = {}; for (const x of r.rates || []) db.rates[x.role_id] = +x.client_rate;
   db.comp = r.comp || [];
@@ -399,7 +401,9 @@ window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { session = null; me = null; } });
 
 // Shared with the page modules (quotes.js and the ones that follow).
-const Hub = window.Hub = { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, render,
+// A project ticked for the test user counts as the test user's own, as if it coordinated it.
+const testMine = id => !!me && (db.tproj || []).some(x => x.person_id === me.id && x.project_id === id);
+const Hub = window.Hub = { testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
     const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();

@@ -34,14 +34,14 @@ function timeLine(x, open) { // one line for one period: its label and where it 
 
 function mine() { // open projects the person owns, coordinates or logged time to lately
   const me = H.me, D = H.data, st = H.pages.time.status && H.pages.time.status(), recent = st ? st.recentProjects : new Set();
-  const role = p => p.owner_id === me.id ? 'Owner' : (D.coords || []).some(c => c.project_id === p.id && c.person_id === me.id) ? 'Coordinator' : recent.has(p.id) ? 'Logged time' : null;
+  const role = p => p.owner_id === me.id ? 'Owner' : (D.coords || []).some(c => c.project_id === p.id && c.person_id === me.id) || H.testMine(p.id) ? 'Coordinator' : recent.has(p.id) ? 'Logged time' : null;
   return (D.projects || []).filter(p => OPEN.has(p.stage)).map(p => ({ p, role: role(p) })).filter(r => r.role);
 }
 
 function coming() { // the next 4 undelivered deliverables with a date that are mine, or on a project I own or coordinate
   const me = H.me, D = H.data, T = today(), ps = D.projects || [];
   const items = !H.deliv ? [] : H.deliv.list().filter(d => !d.delivered_on && d.due_date && d.due_date >= T).map(d => ({ d, p: ps.find(x => x.id === d.project_id) }))
-    .filter(({ d, p }) => p && (d.responsible_id === me.id || p.owner_id === me.id || (D.coords || []).some(c => c.project_id === p.id && c.person_id === me.id)))
+    .filter(({ d, p }) => p && (d.responsible_id === me.id || p.owner_id === me.id || H.testMine(p.id) || (D.coords || []).some(c => c.project_id === p.id && c.person_id === me.id)))
     .sort((a, b) => a.d.due_date.localeCompare(b.d.due_date) || a.d.name.localeCompare(b.d.name)).slice(0, 4);
   const r = H.deliv && me.access_level !== 'coord' ? H.deliv.readyCount() : 0; // instalments whose deliverable is delivered and that are not invoiced yet
   const ready = r ? `<li><a class="lnk" href="#deliveries" data-act="h-deliv" data-v="ready">${r} ${plural(r, 'instalment is', 'instalments are')} ready to invoice</a></li>` : '';

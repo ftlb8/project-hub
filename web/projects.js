@@ -69,7 +69,7 @@ function viewList() {
   const signed = sum(act, r => +r.s.price || 0), fm = sum(act, r => r.s.forecast ? +r.s.forecast.margin : 0), bm = sum(act, r => r.s.base ? +r.s.base.margin : 0);
   const won = cl.filter(r => r.s.started), owed = sum(won, r => r.y.inv - r.y.paid);
   const due = []; won.forEach(r => pays.filter(x => x.project_id === r.p.id && x.status !== 'paid').forEach(x => due.push({ p: r.p, x }))); due.sort((a, b) => (a.x.due_date || '').localeCompare(b.x.due_date || ''));
-  const open = r => r.p.stage === 'quote' || r.p.stage === 'active', mine = r => open(r) && (r.p.owner_id === H.me.id || D().coords.some(c => c.project_id === r.p.id && c.person_id === H.me.id));
+  const open = r => r.p.stage === 'quote' || r.p.stage === 'active', mine = r => open(r) && (r.p.owner_id === H.me.id || H.testMine(r.p.id) || D().coords.some(c => c.project_id === r.p.id && c.person_id === H.me.id));
   const isKind = r => kind === 'all' || (kind === 'product' ? !!r.p.is_product : kind === 'internal' ? !!r.s.internal : !r.s.internal);
   const shown = rows.filter(r => (filter === 'all' ? open(r) : filter === 'mine' ? mine(r) : r.p.stage === filter) && isKind(r))
     .map((r, i) => ({ r, i })).sort((a, b) => (a.r.s.internal ? 1 : 0) - (b.r.s.internal ? 1 : 0) || a.i - b.i).map(x => x.r); // client work first, internal after, otherwise the list's own order
