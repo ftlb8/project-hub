@@ -80,9 +80,12 @@ for (const who of people) {
 
   // Project page.
   const page = async id => { pg.project.view('project-' + id); await wait(); return pg.project.view('project-' + id); }; const pa = await page('pa'), pe = await page('pe');
-  ok(/id="p-prog"/.test(pa) === admin && /id="p-prog"/.test(pe) === admin, tag + 'programme select only for seesAll');
-  if (admin) { ok(/<option value="">None<\/option>/.test(pa) && /<option value="g1" selected>Butler/.test(pa) && !/value="g[23]" selected/.test(pa), tag + 'select has None and selects g1'); ok(!/selected>Butler/.test(pe), tag + 'no programme selected on a loose project'); }
-  else { ok(/Part of <a class="lnk" href="#programme-g1">Butler<\/a>/.test(pa), tag + '"Part of" link'); ok(!/Part of/.test(pe), tag + 'no "Part of" when none'); }
+  // The Details panel shows the programme as a link to everyone; the select appears only after Edit, which only seesAll gets.
+  ok(!/id="p-prog"/.test(pa) && /<dt>Programme<\/dt><dd><a class="lnk" href="#programme-g1">Butler<\/a><\/dd>/.test(pa), tag + 'programme shown as a link in Details');
+  ok(/<dt>Programme<\/dt><dd>–<\/dd>/.test(pe), tag + 'no programme shows a dash');
+  ok(/data-act="p-hd"/.test(pa) === admin, tag + 'Edit on Details only for seesAll');
+  if (admin) { await click('p-hd', 'pa'); const ea = await page('pa'); await click('p-hd', 'pe'); const ee = await page('pe'); await click('p-hd', '');
+    ok(/id="p-prog"/.test(ea) && /<option value="">None<\/option>/.test(ea) && /<option value="g1" selected>Butler/.test(ea) && !/value="g[23]" selected/.test(ea), tag + 'select has None and selects g1'); ok(!/selected>Butler/.test(ee), tag + 'no programme selected on a loose project'); }
   ok(!/undefined|NaN|\[object/.test(pa), tag + 'bad text in project page');
 }
 

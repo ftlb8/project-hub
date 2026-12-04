@@ -5,7 +5,7 @@ const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 // A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
 const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 
-let ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
+let hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
@@ -94,14 +94,14 @@ function viewList() {
     <div class="stat"><span>Invoiced, not yet paid</span><b>${money(owed)}</b><small>across signed projects</small></div>
     <div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast cost above budget</small></div></div>`
   : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast above budget</small></div></div>`}
-  <div class="panel"><div class="hd"><div class="row" style="gap:6px" role="group" aria-label="Stage">${chips}</div><div class="row" style="gap:6px" role="group" aria-label="Kind of project">${kinds}</div></div><div class="scroll"><table>
-    <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Budget spent vs time elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
+  <div class="panel"><div class="hd"><div class="row" style="gap:6px" role="group" aria-label="Stage">${chips}</div><div class="row" style="gap:6px" role="group" aria-label="Kind of project">${kinds}</div></div><div class="scroll"><table class="plist">
+    <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Spent vs elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${shown.map(({ p, s, y }, i) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
       return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
       <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
-      ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td>` : ''}
+      ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : '<small>estimate</small>')}</td>` : ''}
       <td>${!s.started ? '<span class="mut">Not started</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
-      ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? ` <span class="mut">(budget ${pct(bmg / price)})</span>` : '')}</td>
+      ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? `<small>budget ${pct(bmg / price)}</small>` : '')}</td>
       <td class="n">${s.started && !s.internal && price ? pct(y.inv / price) : dash}</td>` : ''}
       <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="${cols}" class="mut">${kind === 'all' && filter === 'all' ? 'No projects here yet. Start with a quote.' : 'No projects match these filters.'}</td></tr>`}</tbody></table></div></div>
   <p class="note">The bar shows budget spent and the dark tick shows how much of the schedule has passed.${m ? ' Margins on quotes are budgeted, on active projects they are the forecast at completion, and on completed projects they are final.' : ''}</p>
@@ -137,10 +137,21 @@ function viewProject(id) {
   const list = pays.filter(x => x.project_id === id), y = payTotals(list), a = s.actual || {}, f = s.forecast || {}, base = s.base || {};
   const parent = p.follow_on_of && D().projects.find(x => x.id === p.follow_on_of), kids = D().projects.filter(x => x.follow_on_of === id);
   const coords = D().coords.filter(c => c.project_id === id).map(c => pname(c.person_id));
-  let actions = '';
-  if (p.stage === 'quote') actions = !m ? `<button class="primary" data-act="p-edit" data-m="revise" data-v="${id}">Revise hours and costs</button>`
-    : (int ? '' : `<label class="f">Signed price<input id="signed-price" type="number" step="500" value="${Math.round(price / 100) * 100}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract<input id="sign-url" type="text" inputmode="url" autocomplete="off" required placeholder="Paste the Drive or Dropbox link" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`) + `<button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button><button data-act="p-edit" data-m="revise" data-v="${id}">${int ? 'Revise plan' : 'Revise quote'}</button>`;
+  // What can be done with the project sits apart from what it is: buttons by the title, and for an open quote a panel of its own for the decision.
+  let actions = '', decide = '';
+  if (p.stage === 'quote') { actions = `<button ${m ? '' : 'class="primary"'} data-act="p-edit" data-m="revise" data-v="${id}">${!m ? 'Revise hours and costs' : int ? 'Revise plan' : 'Revise quote'}</button>`;
+    if (m) decide = `<div class="panel" id="decide"><div class="hd"><h2>${int ? 'Decision' : 'When the client decides'}</h2><span class="note">${int ? 'Approving starts the project with the plan as it stands' : 'Winning turns the quote into a project, with the main scenario as its budget'}</span></div>
+      <div class="bd row" style="align-items:flex-end;gap:12px">${int ? '' : `<label class="f">Signed price<input id="signed-price" type="number" step="500" value="${Math.round(price / 100) * 100}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract<input id="sign-url" type="text" inputmode="url" autocomplete="off" required placeholder="Paste the Drive or Dropbox link" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`}
+        <button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button></div></div>`; }
   if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}`;
+  const prog = gname(p.programme_id), ed = hdEdit === id && H.seesAll(), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const details = `<div class="panel" id="p-details"><div class="hd"><h2>Details</h2>${H.seesAll() ? `<button class="sm" data-act="p-hd" data-v="${ed ? '' : id}">${ed ? 'Done' : 'Edit'}</button>` : ''}</div>
+    <div class="bd stack" style="gap:14px"><dl class="facts">
+      ${fact(int ? 'Kind' : 'Client', esc(int ? 'Internal project' : cname(p)))}${fact('Dates', dlabel(p.start_date) + ' to ' + dlabel(p.end_date))}${fact('Owner', esc(pname(p.owner_id)))}${fact('Coordinators', coords.length ? coords.map(esc).join(', ') : '–')}
+      ${fact('Programme', ed ? `<select id="p-prog" data-proj="${id}" aria-label="Part of programme"><option value="">None</option>${(D().programmes || []).map(g => `<option value="${g.id}" ${p.programme_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : prog ? `<a class="lnk" href="#programme-${p.programme_id}">${esc(prog.name)}</a>` : '–')}
+      ${ed && H.isAdmin() ? fact('Product', `<label class="row" style="gap:8px"><input type="checkbox" id="p-product" data-proj="${id}" ${p.is_product ? 'checked' : ''}><span>This is also a product</span></label>`) : ''}
+      ${parent ? fact('Follow-on of', `<a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a>`) : ''}${kids.length ? fact('Follow-on projects', kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')) : ''}</dl>
+      <p class="note" style="margin:0">${ed ? 'Programme' + (H.isAdmin() ? ' and product' : '') + ' are saved as soon as you change them. Dates, owner and coordinators are changed with “' + (p.stage === 'quote' ? 'Revise quote' : 'Reforecast') + '”.' : `Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}`}</p></div></div>`;
   const stage = fin ? '(final)' : st ? '(forecast)' : '(budget)';
   const stats = !m ? `
     <div class="stat"><span>Staff hours budgeted</span><b>${hrs(s.hours)}</b><small>${s.lines.length} people or roles</small></div>
@@ -188,15 +199,10 @@ function viewProject(id) {
     ${det.actual.map(e => `<tr><td>${dlabel(e.cost_date)}</td><td>${esc(e.label)}</td><td>${tname[e.type]}</td><td class="n">${money(e.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing recorded yet.</td></tr>'}
     ${p.stage === 'active' ? `<tr><td>${dlabel(today())}</td><td><input id="act-l" placeholder="Description" aria-label="Description" style="width:100%"></td><td><select id="act-t" aria-label="Type">${Object.entries(tname).filter(([k]) => !int || k !== 'pass').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td class="n"><input id="act-a" type="number" min="0" step="100" placeholder="0" aria-label="Amount" style="width:110px"> <button class="sm" data-act="p-cost" data-v="${id}">Record</button></td></tr>` : ''}</tbody></table></div></div>` : '';
   return `<a class="back" href="#projects">← Projects</a>
-  <div class="row spread"><div><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
-    ${p.description ? `<p style="margin:8px 0 10px;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
-    <p class="sub">${esc(int ? 'Internal project' : cname(p))} · ${dlabel(p.start_date)} to ${dlabel(p.end_date)} · Owner ${esc(pname(p.owner_id))}${coords.length ? ' · Coordinators ' + coords.map(esc).join(', ') : ''}</p>
-    ${parent ? `<p class="sub" style="margin-top:6px">Follow-on of <a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a></p>` : ''}${kids.length ? `<p class="sub" style="margin-top:6px">Follow-on projects: ${kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')}</p>` : ''}
-    ${H.seesAll() ? `<label class="f" style="max-width:320px;margin-top:8px">Part of programme<select id="p-prog" data-proj="${id}"><option value="">None</option>${(D().programmes || []).map(g => `<option value="${g.id}" ${p.programme_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>`
-      : gname(p.programme_id) ? `<p class="sub" style="margin-top:6px">Part of <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></p>` : ''}
-    ${H.isAdmin() ? `<label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="p-product" data-proj="${id}" ${p.is_product ? 'checked' : ''}><span>This is also a product</span></label>` : ''}
-    <p class="note logline">Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}</p></div>
-    <div class="row" style="align-items:flex-end">${actions}</div></div>
+  <div class="row spread" style="align-items:flex-start"><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
+    <div class="row">${actions}</div></div>
+  ${p.description ? `<p style="margin:0;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
+  ${details}${decide}
   <div class="stats">${stats}</div>
   ${m && st && !int ? `<div class="panel"><div class="bd row"><label class="f" style="flex:1;min-width:220px">Contract link<input id="contract" data-proj="${id}" value="${esc(det.money.contract_url || '')}" placeholder="Paste the link to the signed contract"></label></div></div>` : ''}
   ${margin}${H.deliv ? H.deliv.panel(id, { contract: det.money.contract_url, internal: int }) : ''}${payments}
@@ -267,7 +273,8 @@ document.addEventListener('click', async e => {
     try { await navigator.clipboard.writeText(url); toast('Link copied: ' + url); } catch (err) { toast('Copy this link: ' + url); }
     return;
   }
-  if (a === 'p-filter') { filter = v; H.render(); }
+  if (a === 'p-hd') { hdEdit = v || null; H.render(); }
+  else if (a === 'p-filter') { filter = v; H.render(); }
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
   else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m, t.dataset.scn)) H.go('quotes'); }

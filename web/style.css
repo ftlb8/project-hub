@@ -327,3 +327,7 @@ table.scn th.on,table.scn td.on{background:color-mix(in srgb,var(--accent) 9%,tr
 table.scn td:first-child{color:var(--muted)} table.scn tr.total td:first-child{color:var(--ink)}
 h1 .pill{vertical-align:middle;margin-left:6px}
 table.scn th.n{text-transform:none;letter-spacing:0;font-size:13px}
+/* Projects list: tighter cells, names wrap, second lines under a figure, so every column fits the page */
+table.plist th,table.plist td{padding:9px 10px;white-space:normal} table.plist th:first-child,table.plist td:first-child{padding-left:15px} table.plist th:last-child,table.plist td:last-child{padding-right:15px}
+table.plist td.name{min-width:200px} table.plist td.n{white-space:nowrap} table.plist td.n small{display:block;color:var(--muted);font-size:12px;font-weight:400} table.plist .pill{white-space:nowrap}
+#p-details .facts select{width:100%;max-width:260px}
