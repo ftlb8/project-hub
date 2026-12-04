@@ -184,9 +184,9 @@ function viewHome() {
   <div class="panel"><div class="hd"><h2>Open quotes</h2><span class="note">Still open, so the quote and the price can be revised</span></div><div class="scroll"><table>
     <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
     ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
-      return `<tr><td class="name"><b>${esc(p.name)}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
+      return `<tr><td class="name"><a class="lnk" href="#project-${p.id}"><b>${esc(p.name)}</b></a><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
       ${M ? `<td class="n">${p.type === 'internal' || price == null ? '–' : money(price)}</td>` : ''}<td>${v ? dlabel(v.created_at.slice(0, 10)) : '–'}</td>
-      <td class="n"><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
+      <td class="n"><a class="lnk" href="#project-${p.id}" style="margin-right:10px">${M && p.type !== 'internal' ? 'Mark as won or lost' : 'Project page'}</a><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
 }
 
 /* ---------- editor ---------- */
@@ -211,7 +211,9 @@ function viewBuilder() {
   const owners = H.db.people.filter(x => (H.activeOn(x, T) && ownerLevel(x)) || x.id === d.owner);
   const team = H.db.people.filter(x => (H.activeOn(x, T) && x.access_level !== 'none') || d.coord.includes(x.id));
   const S = !!d.scn, SL = S ? 'disabled title="Edited on the main scenario"' : ''; // a scenario has its own dates, description, lines and pricing; the rest belongs to the project
-  return `<div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>
+  return `<a class="back" href="#quotes">← Quotes</a>
+  <div class="row spread"><div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>
+    ${d.project_id ? `<button data-act="q-proj">${m === 'revise' ? (M && !int ? 'Project page: mark as won or lost' : 'Go to the project page') : 'Back to the project page'}</button>` : ''}</div>
   ${m === 'revise' && d.project_id ? scnPanel(d) : ''}
   <div class="cols"><div class="stack">
     <div class="panel"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
@@ -369,7 +371,10 @@ window.addEventListener('beforeunload', e => { if (draft && draft.dirty) { e.pre
 
 /* ---------- events ---------- */
 const DIRTY = ['coord', 'addstaff', 'delstaff', 'evenline', 'linedates', 'outmove', 'outdrop', 'addpro', 'delpro', 'addexp', 'delexp', 'addpay', 'delpay', 'fitdraft'];
+// Back to the list of quotes from the editor. The page address is the same for both, so the link (and Quotes in the menu) is handled here.
+function toList() { if (draft.dirty) { leave = 'quotes'; H.render(); } else { draft = null; totals = null; stot = null; H.render(); window.scrollTo(0, 0); } }
 document.addEventListener('click', async e => {
+  if (draft && location.hash === '#quotes' && e.target.closest('a[href="#quotes"]')) { e.preventDefault(); closeCal(); toList(); return; }
   const t = e.target.closest('[data-act]');
   if (!e.target.closest('#cal') && !(t && t.dataset.act === 'cal')) closeCal();
   if (!t || t.tagName === 'SELECT') return; const a = t.dataset.act, v = t.dataset.v, d = draft;
@@ -381,6 +386,7 @@ document.addEventListener('click', async e => {
   else if (a === 'q-edit') { const p = q.projects.find(x => x.id === v); totals = null; stot = null; if (p && await openDraft(p, t.dataset.m || 'revise')) { const sc = t.dataset.scn && q.scenarios.find(x => x.id === t.dataset.scn); if (sc) applyScenario(draft, sc); if (draft.mode === 'revise') loadScTotals(p.id); H.go('quotes'); } }
   else if (!d) return;
   else if (a === 'leave') { const to = leave; if (v === 'discard' && to.startsWith('scn:')) { leave = null; d.dirty = false; await switchTo(to.slice(4)); } else if (v === 'discard') { leave = null; draft = null; totals = null; H.go(to); } else if (v === 'save') { H.render(); await save(); } else { leave = null; H.render(); } }
+  else if (a === 'q-proj') location.hash = 'project-' + d.project_id; // the unsaved-changes prompt still applies
   else if (a.startsWith('scn-')) await scnDo(a, v);
   else if (a === 'coord') { const i = d.coord.indexOf(v); i < 0 ? d.coord.push(v) : d.coord.splice(i, 1); H.render(); }
   else if (a === 'addstaff') { d.staffing.push({ person_id: null, role_id: null, hours: 0, note: '', dist: null }); H.render(); }
