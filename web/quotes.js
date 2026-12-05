@@ -214,7 +214,7 @@ function viewBuilder() {
   return `<a class="back" href="#quotes">← Quotes</a>
   <div class="row spread"><div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>
     ${d.project_id ? `<button data-act="q-proj">${m === 'revise' ? (M && !int ? 'Project page: mark as won or lost' : 'Go to the project page') : 'Back to the project page'}</button>` : ''}</div>
-  ${m === 'revise' && d.project_id ? scnPanel(d) : ''}
+  ${m === 'revise' && d.project_id ? scnPanel(d) : m === 'new' ? `<div class="panel" id="scn"><div class="hd"><h2>Scenarios</h2></div><div class="bd"><p class="note" style="margin:0">Save the ${int ? 'plan' : 'quote'} first. It stays open here, and you can then add scenarios to try a different scope, team or price beside it.</p></div></div>` : ''}
   <div class="cols"><div class="stack">
     <div class="panel"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
       <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook" ${SL}></label>
@@ -329,9 +329,9 @@ async function save() {
   if (m === 'correct' && !d.reason.trim()) { toast('Add a short reason for the correction'); $('#b-reason').focus(); return; }
   saving = true; const { data: newId, error } = d.scn ? await sb.rpc('scenario_save', { p_project: d.project_id, p_id: d.scn, p_name: scName(d), p_payload: payloadOf(d) }) : await sb.rpc('save_budget', { payload: payloadOf(d) }); saving = false;
   if (error) { fail('Could not save', error); return; }
-  const to = leave, stay = m === 'revise' && (d.scn || scOf(d.project_id).length) && (!to || to.startsWith('scn:')); leave = null; // a quote with scenarios stays open in the editor, to go on comparing
+  const to = leave, stay = (m === 'new' && !to) || (m === 'revise' && (d.scn || scOf(d.project_id).length) && (!to || to.startsWith('scn:'))); leave = null; // a new quote, and a quote with scenarios, stays open in the editor: to add scenarios, or to go on comparing
   toast(d.scn ? 'Scenario saved' : { new: 'Saved', revise: 'Revised quote saved', reforecast: 'Reforecast saved', correct: 'Original budget corrected' }[m]);
-  if (stay) { d.dirty = false; await H.reloadAll(); await switchTo(to ? to.slice(4) : d.scn || 'main'); return; }
+  if (stay) { d.dirty = false; if (m === 'new') d.project_id = newId; await H.reloadAll(); await switchTo(to ? to.slice(4) : d.scn || 'main'); return; }
   draft = null; totals = null; stot = null;
   await H.reloadAll(); H.go(to || 'project-' + newId);
 }
