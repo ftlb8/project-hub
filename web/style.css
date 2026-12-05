@@ -353,3 +353,7 @@ table.hbar td:first-child{max-width:190px;overflow:hidden;text-overflow:ellipsis
 table.hbar td.n{padding-left:14px;text-align:right;font-variant-numeric:tabular-nums}
 /* A chosen item that can be removed: name and a small cross */
 button.chipx{display:inline-flex;align-items:center;gap:8px;background:var(--accent-soft);border-color:transparent;color:var(--ink);padding:6px 12px} button.chipx span{font-size:11px;color:var(--muted)} button.chipx:hover span{color:var(--ink)} button.chipx:disabled{opacity:.7;cursor:default}
+/* Quote editor: section links that stay under the header while the form scrolls */
+.qjump{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;background:var(--bg);position:sticky;top:0;z-index:4}
+@media (min-width:701px){ .qjump{top:var(--chrome-h,100px)} }
+@media (min-width:901px){ .qjump~.cols .sum{top:calc(var(--chrome-h,100px) + 56px)} }

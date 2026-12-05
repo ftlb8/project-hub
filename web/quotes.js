@@ -214,9 +214,10 @@ function viewBuilder() {
   return `<a class="back" href="#quotes">← Quotes</a>
   <div class="row spread"><div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>
     ${d.project_id ? `<button data-act="q-proj">${m === 'revise' ? (M && !int ? 'Project page: mark as won or lost' : 'Go to the project page') : 'Back to the project page'}</button>` : ''}</div>
+  <div class="qjump" role="navigation" aria-label="Sections of this quote">${[['scn', 'Scenarios'], ['qs-project', 'Project'], ['qs-people', 'People and hours'], ['qs-pro', 'Pro forecasters'], ['qs-costs', 'Other costs'], ['qs-pay', 'Payment schedule'], ['qs-hours', 'Hours by half-month']].map(([k, l]) => `<button class="sm" data-act="q-jump" data-v="${k}">${l}</button>`).join('')}</div>
   ${m === 'revise' && d.project_id ? scnPanel(d) : m === 'new' ? `<div class="panel" id="scn"><div class="hd"><h2>Scenarios</h2></div><div class="bd"><p class="note" style="margin:0">Save the ${int ? 'plan' : 'quote'} first. It stays open here, and you can then add scenarios to try a different scope, team or price beside it.</p></div></div>` : ''}
   <div class="cols"><div class="stack">
-    <div class="panel"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
+    <div class="panel" id="qs-project"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
       <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook" ${SL}></label>
       <label class="f">Kind<select id="b-type" data-k="type" ${m === 'new' ? '' : 'disabled'}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal project (no client, no price)</option></select></label>
       ${int ? '' : `<label class="f">Client<select id="b-client" data-k="client" ${m === 'new' ? '' : 'disabled'}><option value="" ${d.client ? '' : 'selected'}>Choose a client…</option>${q.clients.map(x => `<option value="${x.id}" ${d.client === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${m === 'new' ? `<option value="__new" ${d.client === '__new' ? 'selected' : ''}>+ Add a new client…</option>` : ''}</select></label>${d.client === '__new' ? `<label class="f">New client name<input id="b-newclient" data-k="newClient" value="${esc(d.newClient || '')}" placeholder="Client name"></label>` : ''}`}
@@ -230,7 +231,7 @@ function viewBuilder() {
         ${S ? '' : (() => { const rest = team.filter(x => !d.coord.includes(x.id)), tn = x => (H.TM(x.team_id) || {}).name || '', gs = [...new Set(rest.map(tn))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
           return rest.length ? `<select id="b-coord-add" aria-label="Add a coordinator" style="max-width:240px"><option value="">${d.coord.length ? 'Add another…' : 'Add a coordinator…'}</option>${gs.map(g => `<optgroup label="${esc(g || (gs.length > 1 ? 'No team yet' : 'People'))}">${rest.filter(x => tn(x) === g).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>` : ''; })()}
         ${!d.coord.length && S ? '<span class="mut">None</span>' : ''}</div></div></div></div>
-    <div class="panel"><div class="hd"><h2>People and hours</h2><button data-act="addstaff">Add person or role</button></div><div class="scroll"><table>
+    <div class="panel" id="qs-people"><div class="hd"><h2>People and hours</h2><button data-act="addstaff">Add person or role</button></div><div class="scroll"><table>
       <thead><tr><th>Person or role</th><th>Scope of work</th><th class="n">Total hours</th><th></th></tr></thead><tbody>
       ${d.staffing.map((l, i) => `<tr><td style="min-width:240px"><select id="b-who-${i}" data-s="${i}" data-k="who" aria-label="Person or role" style="width:100%">${staffOpts(l)}</select></td>
         <td class="scope"><textarea id="b-n-${i}" data-s="${i}" data-k="note" rows="2" placeholder="What they will do on this project" aria-label="Scope of work">${esc(l.note || '')}</textarea></td>
@@ -238,14 +239,14 @@ function viewBuilder() {
         <td><button class="ghost" data-act="delstaff" data-v="${i}" aria-label="Remove line">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">No one added yet.</td></tr>'}
       ${d.staffing.length ? '<tr class="total"><td colspan="2">Total hours</td><td class="n" id="b-ht"></td><td></td></tr>' : ''}</tbody></table></div>
       <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Enter the total hours for each person or role here. They spread evenly across the project dates, and you can change the spread in Hours by half-month at the bottom of the page.</p></div></div>
-    <div class="panel"><div class="hd"><h2>Pro forecasters</h2><button data-act="addpro">Add line</button></div><div class="bd">
+    <div class="panel" id="qs-pro"><div class="hd"><h2>Pro forecasters</h2><button data-act="addpro">Add line</button></div><div class="bd">
       ${d.pro.length ? '<div class="line pro hdr"><span>Description</span><span>Forecasters</span><span>Hours each</span><span>Rate $/h</span><span class="amt">Cost</span><span></span></div>' : ''}
       ${d.pro.map((x, i) => `<div class="line pro"><label class="f"><span class="ml">Description</span><input id="b-fl-${i}" data-f="${i}" data-k="label" value="${esc(x.label)}"></label>
         <label class="f"><span class="ml">Forecasters</span><input id="b-fn-${i}" type="number" min="0" step="1" data-f="${i}" data-k="n" value="${x.n}"></label><label class="f"><span class="ml">Hours each</span><input id="b-fh-${i}" type="number" min="0" step="5" data-f="${i}" data-k="hours" value="${x.hours}"></label>
         <label class="f"><span class="ml">Rate $/h</span><input id="b-fr-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-f="${i}" data-k="rate" value="${H.mval(x.rate)}"></label><span class="amt" id="b-fa-${i}"></span><button class="ghost" data-act="delpro" data-v="${i}" aria-label="Remove line">✕</button></div>
         <div class="lnote"><input id="b-fo-${i}" data-f="${i}" data-k="note" value="${esc(x.note || '')}" placeholder="Notes: what these forecasters will do" aria-label="Notes"></div>`).join('') || '<p class="note">No pro forecasters on this project.</p>'}
       <p class="note">For a single block of hours, use 1 forecaster.</p></div></div>
-    <div class="panel"><div class="hd"><h2>Other costs</h2><button data-act="addexp">Add cost</button></div><div class="bd">
+    <div class="panel" id="qs-costs"><div class="hd"><h2>Other costs</h2><button data-act="addexp">Add cost</button></div><div class="bd">
       ${d.expenses.length ? `<div class="line exp hdr"><span>Category</span><span style="text-align:left">Description</span><span>Amount</span><span>${int ? '' : 'Treatment'}</span><span></span></div>` : ''}
       ${d.expenses.map((e, i) => `<div class="line exp"><label class="f"><span class="ml">Category</span><select id="b-ec-${i}" data-e="${i}" data-k="cat">${CATS.map(([k, l]) => `<option value="${k}" ${e.cat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f"><span class="ml">Description</span><input id="b-el-${i}" data-e="${i}" data-k="label" value="${esc(e.label)}" placeholder="Description"></label>
@@ -254,13 +255,13 @@ function viewBuilder() {
         <button class="ghost" data-act="delexp" data-v="${i}" aria-label="Remove cost">✕</button></div>
         <div class="lnote"><input id="b-eo-${i}" data-e="${i}" data-k="note" value="${esc(e.note || '')}" placeholder="Notes: what this covers and how it was estimated" aria-label="Notes"></div>`).join('') || '<p class="note">No other costs.</p>'}
       <p class="note">Outside consultants go under Other personnel. Contractors who work like staff are on the Team page. A prize pool starts as pass-through; change the treatment if it is not.</p></div></div>
-    ${int || locked || !M ? '' : `<div class="panel"><div class="hd"><h2>Payment schedule</h2><div class="row" style="gap:6px"><button data-act="fitdraft">Fit last instalment to price</button><button data-act="addpay">Add instalment</button></div></div><div class="bd">
+    ${int || locked || !M ? '' : `<div class="panel" id="qs-pay"><div class="hd"><h2>Payment schedule</h2><div class="row" style="gap:6px"><button data-act="fitdraft">Fit last instalment to price</button><button data-act="addpay">Add instalment</button></div></div><div class="bd">
       ${d.payments.length ? '<div class="line payl hdr"><span>Instalment</span><span>Service</span><span>Pass-through</span><span>Expected invoice date</span><span></span></div>' : ''}
       ${d.payments.map((x, i) => `<div class="line payl"><label class="f"><span class="ml">Instalment</span><input id="b-yl-${i}" data-y="${i}" data-k="label" value="${esc(x.label)}" placeholder="e.g. Stage 1 delivered"></label>
         <label class="f"><span class="ml">Service</span><input id="b-ys-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-y="${i}" data-k="service" value="${H.mval(x.service)}"></label><label class="f"><span class="ml">Pass-through</span><input id="b-yp-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-y="${i}" data-k="pass" value="${H.mval(x.pass)}"></label>
         <label class="f"><span class="ml">Expected invoice date</span>${dateField('b-yd-' + i, `data-y="${i}" data-k="due"`, x.due)}</label><button class="ghost" data-act="delpay" data-v="${i}" aria-label="Remove instalment">✕</button></div>`).join('') || '<p class="note">No instalments yet. You can add them now or before the quote is won.</p>'}
       <p class="note" id="b-paysum"></p><p class="note">Put pass-through on its own line when it is invoiced separately, or beside the service amount when it goes on the same invoice.</p></div></div>`}
-    <div class="panel"><div class="hd"><h2>Hours by half-month</h2><span class="note">When the hours above fall. This feeds the Capacity page</span></div>
+    <div class="panel" id="qs-hours"><div class="hd"><h2>Hours by half-month</h2><span class="note">When the hours above fall. This feeds the Capacity page</span></div>
       ${d.staffing.some(l => l.ask) ? `<div class="bd asks">${d.staffing.map((l, i) => l.ask ? `<div class="ask"><span><b>${esc(lineName(l))}</b> has hours entered by hand. Now the dates have changed:</span>
         <button class="sm" data-act="linedates" data-v="${i}" data-o="shift">Move with the start date</button><button class="sm" data-act="linedates" data-v="${i}" data-o="even">Spread evenly</button><button class="sm" data-act="linedates" data-v="${i}" data-o="keep">Leave as they are</button></div>` : '').join('')}</div>` : ''}
       ${!per.length ? '<div class="bd"><p class="note">Set a start and an end date at the top. The half-months then appear here.</p></div>' : !d.staffing.length ? '<div class="bd"><p class="note">Add people in People and hours first.</p></div>' : `<div class="scroll"><table class="hrs stick"><thead><tr><th>Person or role</th><th class="n">Total hours</th>${per.map(phead).join('')}</tr></thead><tbody>
@@ -365,6 +366,8 @@ H.pages.quotes = {
   view: () => draft ? viewBuilder() : viewHome(),
   after: () => {
     if (!draft) return; refresh(); paintScn();
+    if (document.querySelectorAll) { document.querySelectorAll('.qjump [data-v]').forEach(b => { b.hidden = !document.getElementById(b.dataset.v); }); // only sections this quote has
+      const ch = $('.chrome'); if (ch && ch.offsetHeight) document.documentElement.style.setProperty('--chrome-h', ch.offsetHeight + 'px'); } // the links sit right under the header, whatever its height
     if (leave) $('#app').insertAdjacentHTML('beforeend', `<div class="modal"><div class="panel"><div class="hd"><h2>You have unsaved changes</h2></div><div class="bd stack" style="gap:14px"><p class="sub">${draft.name ? '“' + esc(draft.name) + '” has' : 'This quote has'} changes that are not saved yet. Save them, or discard them, before you ${leave.startsWith('scn:') ? 'switch scenario' : 'leave this page'}.</p>
       <div class="row"><button class="primary" data-act="leave" data-v="save">Save</button><button data-act="leave" data-v="discard">Discard changes</button><button data-act="leave" data-v="stay">Keep editing</button></div></div></div></div>`);
   },
@@ -390,6 +393,7 @@ document.addEventListener('click', async e => {
   else if (a === 'q-edit') { const p = q.projects.find(x => x.id === v); totals = null; stot = null; if (p && await openDraft(p, t.dataset.m || 'revise')) { const sc = t.dataset.scn && q.scenarios.find(x => x.id === t.dataset.scn); if (sc) applyScenario(draft, sc); if (draft.mode === 'revise') loadScTotals(p.id); H.go('quotes'); } }
   else if (!d) return;
   else if (a === 'leave') { const to = leave; if (v === 'discard' && to.startsWith('scn:')) { leave = null; d.dirty = false; await switchTo(to.slice(4)); } else if (v === 'discard') { leave = null; draft = null; totals = null; H.go(to); } else if (v === 'save') { H.render(); await save(); } else { leave = null; H.render(); } }
+  else if (a === 'q-jump') { const el = document.getElementById(v), bar = $('.qjump'); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (bar ? bar.getBoundingClientRect().bottom : 0) - 10, behavior: 'smooth' }); }
   else if (a === 'q-proj') location.hash = 'project-' + d.project_id; // the unsaved-changes prompt still applies
   else if (a.startsWith('scn-')) await scnDo(a, v);
   else if (a === 'coord') { const i = d.coord.indexOf(v); i < 0 ? d.coord.push(v) : d.coord.splice(i, 1); H.render(); }
