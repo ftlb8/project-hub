@@ -225,7 +225,11 @@ function viewBuilder() {
       <label class="f">End${dateField('b-end', 'data-k="end"', d.end)}</label>
       ${int ? '' : `<label class="f">Follow-on of<select id="b-follow" data-k="followOn" ${SL}><option value="">Not a follow-on</option>${sibs.map(x => `<option value="${x.id}" ${d.followOn === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}</div>
       <label class="f">Short description<textarea id="b-desc" data-k="desc" placeholder="What this project is, in a sentence or two">${esc(d.desc)}</textarea></label>
-      <div><span class="note">Coordinators (any number)</span><div class="row" style="gap:6px;margin-top:4px">${team.map(x => `<button data-act="coord" data-v="${x.id}" aria-pressed="${d.coord.includes(x.id)}" ${S ? 'disabled' : ''}>${esc(x.name)}</button>`).join('')}</div></div></div></div>
+      <div><span class="note">Coordinators</span><div class="row" style="gap:6px;margin-top:4px">
+        ${d.coord.map(id => `<button class="chipx" data-act="coord" data-v="${id}" ${S ? 'disabled' : ''} aria-label="Remove ${esc((H.P(id) || {}).name || 'coordinator')}">${esc((H.P(id) || {}).name || 'Unknown')}<span aria-hidden="true">✕</span></button>`).join('')}
+        ${S ? '' : (() => { const rest = team.filter(x => !d.coord.includes(x.id)), tn = x => (H.TM(x.team_id) || {}).name || '', gs = [...new Set(rest.map(tn))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+          return rest.length ? `<select id="b-coord-add" aria-label="Add a coordinator" style="max-width:240px"><option value="">${d.coord.length ? 'Add another…' : 'Add a coordinator…'}</option>${gs.map(g => `<optgroup label="${esc(g || (gs.length > 1 ? 'No team yet' : 'People'))}">${rest.filter(x => tn(x) === g).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>` : ''; })()}
+        ${!d.coord.length && S ? '<span class="mut">None</span>' : ''}</div></div></div></div>
     <div class="panel"><div class="hd"><h2>People and hours</h2><button data-act="addstaff">Add person or role</button></div><div class="scroll"><table>
       <thead><tr><th>Person or role</th><th>Scope of work</th><th class="n">Total hours</th><th></th></tr></thead><tbody>
       ${d.staffing.map((l, i) => `<tr><td style="min-width:240px"><select id="b-who-${i}" data-s="${i}" data-k="who" aria-label="Person or role" style="width:100%">${staffOpts(l)}</select></td>
@@ -410,6 +414,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && cal) closeCal(); });
 document.addEventListener('change', e => {
+  if (draft && e.target.id === 'b-coord-add') { if (e.target.value && !draft.coord.includes(e.target.value)) { draft.coord.push(e.target.value); draft.dirty = true; } H.render(); return; }
   const t = e.target, d = draft, k = t.dataset.k; if (!d || !k || t.dataset.role) return;
   if ((k === 'start' || k === 'end') && t.dataset.y === undefined) {
     const typed = parseUS(t.value); if (typed && typed !== d[k]) { t.value = usd(d[k]); toast(k === 'start' ? 'Start moved to ' + dlabel(d[k]) + '. Projects start on the 1st or the 16th' : 'End moved to ' + dlabel(d[k]) + '. Projects end on the 15th or the last day of the month'); }
