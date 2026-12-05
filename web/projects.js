@@ -120,8 +120,8 @@ function charts(p, s, m, int) {
   const P = H.period, MON = H.MON, per = []; if (p.start_date && p.end_date && p.end_date >= p.start_date) for (let n = P.pi(p.start_date); n <= P.pi(p.end_date) && per.length < 72; n++) per.push(P.pOf(n));
   const plab = d => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}–${+P.endP(d).slice(8)}, ${d.slice(0, 4)}`;
   let hours = '';
-  if (per.length && sum(per, d => det.planAll[d] || 0) > 0) {
-    const st = s.started, T = today(), W = 560, Ht = 210, L = 46, R = st ? 96 : 12, Tp = 12, B = 26, pw = W - L - R, ph = Ht - Tp - B;
+  if (s.started && per.length && sum(per, d => det.planAll[d] || 0) > 0) {
+    const st = true, T = today(), W = 560, Ht = 210, L = 46, R = st ? 96 : 12, Tp = 12, B = 26, pw = W - L - R, ph = Ht - Tp - B;
     const ids = [...new Set([...det.hours.map(r => r.person_id), ...det.ph.map(r => r.person_id)])];
     const eff = (pid, d) => { const l = det.ph.find(x => x.person_id === pid && x.period_start === d && x.source === 'log'); if (l) return +l.hours; const g = det.hours.find(x => x.person_id === pid && x.period_start === d); if (g) return +g.hours || 0; const e = det.ph.find(x => x.person_id === pid && x.period_start === d && x.source === 'estimate'); return e ? +e.hours : 0; };
     const plan = per.map(d => det.planAll[d] || 0), done = per.filter(d => d <= T), act = done.map(d => sum(ids, pid => eff(pid, d)));
@@ -138,12 +138,18 @@ function charts(p, s, m, int) {
         ${ca.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" class="cdot"><title>${plab(per[i])}: ${hrs(v)} logged by then, ${hrs(cp[i])} planned</title></circle>`).join('')}
         <text x="${W - R + 8}" y="${ey + (near ? -6 : 4)}" class="cv">${hrs(cp[cp.length - 1])}</text>
         ${ca.length ? `<text x="${Math.min(x(ca.length - 1) + 8, W - R + 8)}" y="${ay + (near ? 14 : ay > ey ? 14 : -6)}" class="cv a">${hrs(ca[ca.length - 1])}</text>` : ''}`;
-    } else { const bw = Math.max(4, Math.min(34, pw / per.length - 2));
-      marks = per.map((d, i) => plan[i] > 0 ? `<rect x="${x(i) - bw / 2}" y="${y(plan[i])}" width="${bw}" height="${Tp + ph - y(plan[i])}" rx="3" class="cbar"><title>${plab(d)}: ${hrs(plan[i])} planned</title></rect>` : '').join(''); }
+    }
     const diff = st && ca.length ? ca[ca.length - 1] - cp[ca.length - 1] : 0;
     hours = `<div class="panel chart"><div class="hd"><h2>${st ? 'Hours: planned against logged' : 'Planned hours by half-month'}</h2><span class="note">${st ? (ca.length ? (Math.abs(diff) < 1 ? 'On plan so far' : hrs(Math.abs(diff)) + (diff > 0 ? ' more' : ' fewer') + ' than planned so far') : 'Nothing logged yet') : hrs(sum(plan, v => v)) + ' in total'}</span></div>
       <div class="bd">${st ? '<div class="cleg"><span><i class="plan"></i>Planned, running total</span><span><i class="act"></i>Logged, running total</span></div>' : ''}
       <svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="${st ? 'Running total of planned and logged staff hours by half-month' : 'Planned staff hours in each half-month'}">${grid.join('')}${xl}${marks}</svg></div></div>`;
+  }
+  if (!s.started) { // before the start: who carries the work, largest first
+    const who = l => l.person_id ? pname(l.person_id) : ((H.R(l.role_id) || {}).name || 'Role') + ' (role)', by = {};
+    for (const l of s.lines) if (+l.hours > 0) by[who(l)] = (by[who(l)] || 0) + +l.hours;
+    const all = Object.entries(by).sort((a, b) => b[1] - a[1]), tot = sum(all, x => x[1]), rows = all.length > 8 ? [...all.slice(0, 7), [`${all.length - 7} others`, sum(all.slice(7), x => x[1])]] : all, max = Math.max(...rows.map(x => x[1]), 1);
+    if (tot > 0) hours = `<div class="panel chart"><div class="hd"><h2>Who does the work</h2><span class="note">${hrs(tot)} of staff time, ${all.length} ${all.length === 1 ? 'person or role' : 'people or roles'}</span></div>
+      <div class="bd"><table class="hbar" role="img" aria-label="Planned staff hours for each person or role"><tbody>${rows.map(([n, v]) => `<tr title="${esc(n)}: ${hrs(v)}, ${pct(v / tot)} of the staff hours"><td>${esc(n)}</td><td class="b"><i style="width:${Math.max(1, v / max * 100)}%"></i></td><td class="n">${hrs(v)}</td><td class="n mut">${pct(v / tot)}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   let split = '';
   if (m && !int && +s.price > 0) {
