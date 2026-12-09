@@ -12,6 +12,8 @@ const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
 const mcls = v => v < 0 ? 'neg' : '';
 const dash = '<span class="mut">–</span>';
+// No budget yet: nothing to measure spending against, so the bar would read 0% however much is spent.
+const noBudget = s => s.budget != null ? !(+s.budget) : !(+s.hours) && !(+s.pro.budget + +s.markup.budget + +s.pass.budget);
 const gname = id => (D().programmes || []).find(g => g.id === id);
 const pname = id => (H.P(id) || {}).name || '–';
 const cname = p => p.type === 'internal' ? 'Internal' : (D().clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
@@ -102,7 +104,7 @@ function viewList() {
       return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
       <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
       ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : '<small>estimate</small>')}</td>` : ''}
-      <td>${!s.started ? '<span class="mut">Not started</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
+      <td>${!s.started ? '<span class="mut">Not started</span>' : noBudget(s) ? '<span class="mut">No budget</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
       ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? `<small>budget ${pct(bmg / price)}</small>` : '')}</td>
       <td class="n">${s.started && !s.internal && price ? pct(y.inv / price) : dash}</td>` : ''}
       <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="${cols}" class="mut">${kind === 'all' && filter === 'all' ? 'No projects here yet. Start with a quote.' : 'No projects match these filters.'}</td></tr>`}</tbody></table></div></div>
@@ -225,12 +227,12 @@ function viewProject(id) {
     <div class="stat"><span>Pro forecaster and other costs</span><b>${money(+s.pro.budget + +s.markup.budget + +s.pass.budget)}</b><small>${st ? money(+s.pro.actual + +s.markup.actual + +s.pass.actual) + ' recorded so far' : 'budgeted'}</small></div>`
   : int ? `
     <div class="stat"><span>Budget at cost</span><b>${money(st ? base.own : s.own)}</b><small>${hrs(s.hours)} planned</small></div>
-    <div class="stat"><span>Spent to date</span><b>${st ? money(a.own) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
+    <div class="stat"><span>Spent to date</span><b>${st ? money(a.own) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
     <div class="stat"><span>Forecast at completion</span><b>${money(f.own)}</b><small>${st ? (s.over >= 0 ? '+' : '−') + pct(Math.abs(s.over)) + ' against the original budget' : 'at today’s cost rates'}</small></div>
     <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${s.hours_assumed ? 'assumed to plan' : +s.hours_estimated ? 'includes ' + hrs(s.hours_estimated) + ' estimated' : 'from time logs'}</small></div>` : `
     <div class="stat"><span>${s.contracted ? 'Signed price' : 'Quoted price'}</span><b>${money(price)}</b><small>${st ? 'of which pass-through ' + money(s.pass.budget) : 'suggested ' + money(s.suggested)}</small></div>
     <div class="stat"><span>Budget at client rates</span><b>${money(s.budget)}</b><small>${hrs(s.hours)} of staff time</small></div>
-    <div class="stat"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? pct(+s.consumed) + ' of budget, ' + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
+    <div class="stat"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
     <div class="stat ${s.health === 'watch' || s.health === 'risk' ? 'act' : ''}"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
     <div class="stat"><span>Invoiced</span><b>${st ? money(y.inv) : '–'}</b><small>${st ? money(y.paid) + ' paid' : (list.length + ' instalment' + (list.length === 1 ? '' : 's') + ' planned')}</small></div>`;
   const dv = (bud, fc, costRow) => { const d = fc - bud, bad = costRow ? d > 0.5 : d < -0.5; return `<td class="n ${bad ? 'neg' : Math.abs(d) > 0.5 ? 'pos' : ''}">${Math.abs(d) < 0.5 ? '–' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</td>`; };
