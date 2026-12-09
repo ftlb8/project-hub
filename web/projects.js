@@ -4,8 +4,26 @@ const H = window.Hub, { sb, $, esc, money, pct, dlabel, today, toast, fail, usd,
 const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M2 7h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
 // A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
 const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
+// Editing the invoice schedule of an active project. Instalments already invoiced or paid are shown but not editable: undo them first.
+const payDraft = id => ({ id, rows: pays.filter(x => x.project_id === id).map(x => ({ id: x.id, label: x.label || '', service: +x.service_amount || 0, pass: +x.pass_amount || 0, due: x.due_date || '', status: x.status || 'planned' })) });
+function payRead() { // keep what has been typed when the form is drawn again
+  if (!payEdit) return;
+  payEdit.rows.forEach((r, i) => { const l = $('#ye-l-' + i); if (!l) return; r.label = l.value.trim(); r.service = H.num($('#ye-s-' + i).value); r.pass = H.num($('#ye-p-' + i).value); const dv = $('#ye-d-' + i).value.trim(); r.dueRaw = dv; r.due = parseUS(dv) || ''; });
+}
+function payForm(id, price) {
+  const rows = payEdit.rows, tot = sum(rows, r => (+r.service || 0) + (+r.pass || 0)), off = Math.abs(tot - price) > 1;
+  return `<div class="bd">${rows.length ? '<div class="line payl hdr"><span>Instalment</span><span>Service</span><span>Pass-through</span><span>Expected invoice date</span><span></span></div>' : '<p class="note">No instalments yet.</p>'}
+    ${rows.map((r, i) => r.status !== 'planned'
+      ? `<div class="line payl"><span>${esc(r.label)}</span><span>${+r.service ? money(r.service) : '–'}</span><span>${+r.pass ? money(r.pass) : '–'}</span><span>${dlabel(r.due)}</span><span></span><small class="note" style="grid-column:1/-1;margin:0">${r.status === 'paid' ? 'Paid' : 'Invoiced'}. To change it, cancel and undo that first.</small></div>`
+      : `<div class="line payl"><label class="f"><span class="ml">Instalment</span><input id="ye-l-${i}" value="${esc(r.label)}" placeholder="e.g. Stage 1 delivered" aria-label="Instalment name"></label>
+        <label class="f"><span class="ml">Service</span><input id="ye-s-${i}" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(r.service)}" aria-label="Service amount"></label>
+        <label class="f"><span class="ml">Pass-through</span><input id="ye-p-${i}" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(r.pass)}" aria-label="Pass-through amount"></label>
+        <label class="f"><span class="ml">Expected invoice date</span>${dateField('ye-d-' + i, 'aria-label="Expected invoice date"', r.due ? usd(r.due) : (r.dueRaw || ''))}</label><button class="ghost" data-act="p-yd" data-v="${i}" aria-label="Remove instalment">✕</button></div>`).join('')}
+    <p class="note" style="margin:10px 0 0">Schedule total ${money(tot)}. ${off ? `<span class="neg">That is ${money(Math.abs(tot - price))} ${tot > price ? 'above' : 'below'} the signed price of ${money(price)}.</span>` : 'Matches the signed price.'} The total is worked out again when you add, remove or save.</p>
+    <div class="row" style="margin-top:12px"><button class="primary" data-act="p-ys" data-v="${id}">Save schedule</button><button data-act="p-ya">Add instalment</button><button data-act="p-yx">Cancel</button></div></div>`;
+}
 
-let ctEdit = null, pcEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
+let payEdit = null, ctEdit = null, pcEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
@@ -243,8 +261,9 @@ function viewProject(id) {
     ${crow('Staff cost', base.staff_cost, a.staff_cost, f.staff_cost)}${crow('Pro forecasters', base.pro, s.pro.actual, s.pro.forecast)}${crow('Other costs', base.markup, s.markup.actual, s.markup.forecast)}${crow('Pass-through', base.pass, s.pass.actual, s.pass.forecast)}${crow('Overhead (' + pct(+s.oh_staff_pct) + ' of staff, ' + pct(+s.oh_other_pct) + ' of other costs)', base.overhead, a.overhead, f.overhead)}
     <tr class="total"><td>Margin</td><td class="n">${mrg(+base.margin, price)}</td><td class="n mut">–</td><td class="n ${mcls(f.margin)}">${mrg(+f.margin, price)}</td>${dv(+base.margin, +f.margin, false)}</tr></tbody></table></div></div>` : '';
   const paidOut = +s.pass.actual || 0, dels = H.deliv ? H.deliv.forProject(id) : [];
-  const payments = int || !m ? '' : `<div class="panel"><div class="hd"><h2>Invoices and payments</h2><span class="note">${st ? 'Amounts are fixed by the contract' : 'Draft schedule. Edit it with Revise quote'}</span></div>
-    ${list.length ? `<div class="scroll"><table><thead><tr><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Expected invoice date</th>${st ? '<th>Raised when</th>' : ''}<th>Status</th><th></th></tr></thead><tbody>
+  const pe = payEdit && payEdit.id === id && p.stage === 'active';
+  const payments = int || !m ? '' : `<div class="panel" id="p-pays"><div class="hd"><h2>Invoices and payments</h2>${pe ? '<span class="note">Editing the schedule</span>' : p.stage === 'active' ? `<button class="sm" data-act="p-ye" data-v="${id}">Edit schedule</button>` : `<span class="note">${st ? 'Amounts are fixed by the contract' : 'Draft schedule. Edit it with Revise quote'}</span>`}</div>
+    ${pe ? payForm(id, price) : list.length ? `<div class="scroll"><table><thead><tr><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Expected invoice date</th>${st ? '<th>Raised when</th>' : ''}<th>Status</th><th></th></tr></thead><tbody>
     ${list.map(x => { const ps = st ? payStatus(x) : ['', 'Planned']; return `<tr><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td>${dlabel(x.due_date)}</td>${st ? `<td><select data-paydel="${x.id}" aria-label="Raised when" style="max-width:240px"><option value="">On a date</option>${dels.map(d => `<option value="${d.id}" ${x.deliverable_id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>` : ''}<td><span class="pill ${ps[0]}">${ps[1]}</span>${st && H.deliv && H.deliv.isReady(x) ? ' <span class="pill watch">Ready to invoice</span>' : ''}</td>
       <td>${!st ? '' : (x.status === 'paid' ? '' : `<button class="sm" data-act="p-pay" data-o="${x.status === 'planned' ? 'invoiced' : 'paid'}" data-v="${x.id}">${x.status === 'planned' ? 'Mark invoiced' : 'Mark paid'}</button> `) + (x.status === 'planned' ? '' : `<button class="sm" data-act="p-pay" data-o="undo" data-v="${x.id}">${x.status === 'paid' ? 'Undo paid' : 'Undo invoiced'}</button>`)}</td></tr>`; }).join('')}
     <tr class="total"><td>Total</td><td class="n">${money(y.svc)}</td><td class="n">${money(y.pas)}</td><td colspan="${st ? 4 : 3}">${Math.abs(y.sched - price) > 1 ? `<span class="neg">Schedule is ${money(Math.abs(y.sched - price))} ${y.sched > price ? 'above' : 'below'} the price of ${money(price)}</span> ${st ? `<button class="sm" data-act="p-fit" data-v="${id}">Fit last instalment</button>` : ''}` : 'Matches the price'}</td></tr></tbody></table></div>` : `<div class="bd"><p class="note">No payment schedule yet.${st ? '' : ' Add one with Revise quote.'}</p></div>`}
@@ -402,6 +421,27 @@ document.addEventListener('click', async e => {
     const row = o === 'invoiced' ? { status: 'invoiced', invoiced_on: T } : o === 'paid' ? { status: 'paid', paid_on: T } : x.status === 'paid' ? { status: 'invoiced', paid_on: null } : { status: 'planned', invoiced_on: null };
     const { error } = await sb.from('payments').update(row).eq('id', v); if (error) return fail('Could not update the instalment', error);
     toast(o === 'invoiced' ? 'Marked as invoiced' : o === 'paid' ? 'Marked as paid' : 'Undone'); await refresh(x.project_id);
+  }
+  else if (a === 'p-ye') { payEdit = payDraft(v); H.render(); }
+  else if (a === 'p-yx') { payEdit = null; H.render(); }
+  else if (a === 'p-ya') { payRead(); const pr = D().projects.find(x => x.id === payEdit.id) || {}; payEdit.rows.push({ id: null, label: '', service: 0, pass: 0, due: pr.end_date || '', status: 'planned' }); H.render(); const i = $('#ye-l-' + (payEdit.rows.length - 1)); if (i) i.focus(); }
+  else if (a === 'p-yd') { payRead(); payEdit.rows.splice(+v, 1); H.render(); }
+  else if (a === 'p-ys') {
+    if (busy || !payEdit) return; payRead(); const rows = payEdit.rows, pid = payEdit.id;
+    const stop = (el, msg) => { toast(msg); const i = $('#' + el); if (i) { i.classList.add('bad'); i.focus(); } };
+    for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (r.status !== 'planned') continue;
+      if (!r.label) return stop('ye-l-' + i, 'Give each instalment a name');
+      if (!(r.service >= 0) || !(r.pass >= 0) || r.service + r.pass <= 0) return stop('ye-s-' + i, 'Each instalment needs an amount');
+      if (!r.due) return stop('ye-d-' + i, 'Enter the date as MM/DD/YYYY'); }
+    const before = pays.filter(x => x.project_id === pid), gone = before.filter(x => (x.status || 'planned') === 'planned' && !rows.some(r => r.id === x.id)).map(x => x.id);
+    busy = true;
+    try {
+      for (const gid of gone) { const { error } = await sb.from('payments').delete().eq('id', gid); if (error) return fail('Could not remove an instalment', error); }
+      for (let i = 0; i < rows.length; i++) { const r = rows[i], row = { label: r.label, service_amount: r.service, pass_amount: r.pass, due_date: r.due, sort: i };
+        const q = r.status !== 'planned' ? sb.from('payments').update({ sort: i }).eq('id', r.id) : r.id ? sb.from('payments').update(row).eq('id', r.id) : sb.from('payments').insert({ project_id: pid, status: 'planned', ...row });
+        const { error } = await q; if (error) return fail('Could not save the schedule. Some instalments may have been saved; check the list', error); }
+      payEdit = null; toast('Schedule saved');
+    } finally { busy = false; await refresh(pid); }
   }
   else if (a === 'p-fit') {
     const list = pays.filter(x => x.project_id === v), l = list[list.length - 1], s = ov[v]; if (!l || !s) return;
