@@ -46,7 +46,7 @@ function ensure() {
 }
 function expectedPeople(p) {
   const end = pe().endP(p);
-  return H.db.people.filter(x => x.access_level !== 'none' && (!x.start_date || x.start_date <= end) && (!x.end_date || x.end_date >= p));
+  return H.db.people.filter(x => (x.has_access ?? x.access_level !== 'none') && (!x.start_date || x.start_date <= end) && (!x.end_date || x.end_date >= p));
 }
 const expOf = (x, p) => { const l = logOf(x.id, p); return l && l.expected_hours != null ? +l.expected_hours : expectedFor(p, x.weekly_hours); };
 const hoursOf = (pid, p) => sum(entriesOf(pid, p), e => +e.hours || 0);

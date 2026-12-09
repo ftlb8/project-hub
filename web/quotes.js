@@ -9,7 +9,7 @@ H.period = { pi: (...a) => pi(...a), pOf: (...a) => pOf(...a), endP: (...a) => e
 let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0, saving = false, stot = null; // stot: totals of every scenario of the quote that is open
 
 const seesMoney = () => H.me.access_level !== 'coord';
-const ownerLevel = p => ['admin', 'padmin', 'owner'].includes(p.access_level);
+const ownerLevel = p => p.can_own ?? ['admin', 'padmin', 'owner'].includes(p.access_level); // other people's exact level is not sent to non-admins
 const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id)
   || !!(H.proj && H.proj.ov()[p.id]); // the database's own answer, which also covers the test user's projects
 const clientName = p => p.type === 'internal' ? 'Internal' : (q.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
@@ -209,7 +209,7 @@ function viewBuilder() {
     correct: 'Use this only when the original budget was wrong on the day the project was won. It replaces the baseline, at the cost rates of ' + dlabel(d.wonOn) + ', and keeps the old one in the history.' }[m];
   const sibs = q.projects.filter(x => x.type !== 'internal' && d.client && x.client_id === d.client && x.id !== d.project_id);
   const owners = H.db.people.filter(x => (H.activeOn(x, T) && ownerLevel(x)) || x.id === d.owner);
-  const team = H.db.people.filter(x => (H.activeOn(x, T) && x.access_level !== 'none') || d.coord.includes(x.id));
+  const team = H.db.people.filter(x => (H.activeOn(x, T) && (x.has_access ?? x.access_level !== 'none')) || d.coord.includes(x.id));
   const S = !!d.scn, SL = S ? 'disabled title="Edited on the main scenario"' : ''; // a scenario has its own dates, description, lines and pricing; the rest belongs to the project
   return `<a class="back" href="#quotes">← Quotes</a>
   <div class="row spread"><div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>

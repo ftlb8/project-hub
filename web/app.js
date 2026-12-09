@@ -105,7 +105,7 @@ const activeOn = (pe, d) => (!pe.end_date || pe.end_date >= d) && (!pe.start_dat
 /* ---------- data ---------- */
 async function loadTeam() {
   // Who has which role is kept in its own table that only admins can read; for them it is merged onto each person as role_id.
-  const q = { roles: sb.from('roles').select('*').order('name'), people: sb.from('people').select('*').order('name'), teams: sb.from('teams').select('*').order('name') };
+  const q = { roles: sb.from('roles').select('*').order('name'), people: sb.rpc('people_list'), teams: sb.from('teams').select('*').order('name') };
   if (seesAll()) q.rates = sb.from('role_rates').select('*');
   if (isAdmin()) { q.comp = sb.from('comp_history').select('*'); q.proles = sb.from('person_roles').select('id,role_id'); }
   q.tproj = sb.from('test_projects').select('person_id,project_id'); // admins get every row, the test user its own, everyone else none
@@ -143,7 +143,7 @@ async function start() {
   const { data } = await sb.auth.getSession(); session = data.session;
   if (!session) { viewSignIn(new URLSearchParams(location.hash.slice(1)).get('error_description')); return; }
   // The database only returns people rows to someone who is on the list with an access level.
-  const { data: rows, error } = await sb.from('people').select('*').ilike('email', session.user.email);
+  const { data: list, error } = await sb.rpc('people_list'), em = (session.user.email || '').toLowerCase(), rows = (list || []).filter(x => (x.email || '').toLowerCase() === em); // access levels are not readable from the table itself
   if (error) { viewSignIn('Could not check your access: ' + error.message); return; }
   me = rows && rows[0] && rows[0].access_level !== 'none' ? rows[0] : null;
   $('#who').innerHTML = `<span>${esc(me ? me.name : session.user.email)}${me ? ' · ' + LEVELS[me.access_level] : ''}</span><button class="sm" data-act="signout">Sign out</button>`;
@@ -291,7 +291,7 @@ async function savePerson() {
   const lines = changed.map(([k, l, f]) => isNew ? `<span>${l}</span><b>${esc(f(row[k]))}</b>` : `<span>${l}</span><s>${esc(f(old[k]))}</s><b>${esc(f(row[k]))}</b>`);
   ask(isNew ? 'Add ' + esc(name) + '?' : 'Save these changes to ' + esc(old.name) + '?', lines, fx.join(' '), isNew ? 'Yes, add' : 'Yes, save', async () => {
     const { role_id, ...prow } = row; // the role is saved apart, in the admin-only table
-    const q = isNew ? sb.from('people').insert(prow).select().single() : sb.from('people').update(prow).eq('id', ui.person).select().single();
+    const q = isNew ? sb.from('people').insert(prow).select('id').single() : sb.from('people').update(prow).eq('id', ui.person).select('id').single();
     const { data, error } = await q;
     if (error) { fail(/people_email_key/.test(error.message) ? 'That email is already on the list' : 'Could not save', error); return; }
     if (isNew ? role_id : has('role_id')) {

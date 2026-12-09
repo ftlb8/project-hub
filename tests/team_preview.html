@@ -61,6 +61,7 @@ const tot = pl => { const h = (pl.staff || []).reduce((a, l) => a + (+l.hours ||
   return { hours: h, pro, markup: mk, pass: 0, rates_as_of: '2026-12-04', staff_price: sp, staff_cost: sc, indirect: (sp + pro + mk) * ind, budget, suggested: sug, price, overhead: oh, own, margin: price - own }; };
 const mainPl = () => ({ staff: T.staff_lines.filter(l => l.version_id === T.budget_versions.find(v => v.is_current).id), pro: T.pro_lines, costs: T.cost_lines, indirect_pct: T.project_money[0].indirect_pct, adjustment_pct: T.project_money[0].adjustment_pct, target_price: T.project_money[0].target_price });
 const RPC = {
+  people_list: () => T.people.map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level) })),
   preview_budget: ({ payload }) => tot(payload),
   scenario_totals: () => [{ id: null, totals: tot(mainPl()) }, ...T.quote_scenarios.map(x => ({ id: x.id, totals: tot({ ...x.scope, ...T.quote_scenario_money.find(m => m.scenario_id === x.id).money }) }))],
   scenario_save: ({ p_project, p_id, p_name, p_payload: pl }) => { const sc = { start_date: pl.start_date, end_date: pl.end_date, description: pl.description, staff: pl.staff, pro: pl.pro, costs: pl.costs }, mo = { indirect_pct: pl.indirect_pct, adjustment_pct: pl.adjustment_pct, target_price: pl.target_price, payments: pl.payments };
