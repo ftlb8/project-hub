@@ -5,7 +5,7 @@ const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 // A date box with the calendar button (the picker itself lives in quotes.js and works for any box that has a calendar button). `shown` is the text in the box, MM/DD/YYYY.
 const dateField = (id, attrs, shown) => `<span class="dt"><input id="${id}" type="text" inputmode="numeric" placeholder="MM/DD/YYYY" maxlength="10" data-date ${attrs || ''} value="${esc(shown || '')}"><button type="button" class="calb" data-act="cal" data-for="${id}" aria-label="Open calendar">${CALSVG}</button></span>`;
 
-let ctEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
+let ctEdit = null, pcEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
@@ -52,21 +52,22 @@ async function loadDetail(id) {
   const scn = await scTotals(id); await loadDetail2(id); det.scn = scn;
 }
 async function loadDetail2(id) {
-  const s = ov[id], keep = det.id === id ? det.extra : []; if (!s || !s.current_version) { det = { id, pro: [], costs: [], actual: [], money: {}, hours: [], plan: {}, extra: [], typed: {} }; return; }
-  const [pl, cl, ac, mo, ...hx] = await Promise.all([
+  const s = ov[id], keep = det.id === id ? det.extra : []; if (!s || !s.current_version) { det = { id, pro: [], costs: [], actual: [], money: {}, pc: [], hours: [], plan: {}, extra: [], typed: {} }; return; }
+  const [pl, cl, ac, mo, pc, ...hx] = await Promise.all([
     sb.from('pro_lines').select('*').eq('version_id', s.current_version).order('sort'),
     sb.from('cost_lines').select('*').eq('version_id', s.current_version).order('sort'),
     sb.from('actual_costs').select('*').eq('project_id', id).order('cost_date'),
     M() ? sb.from('project_money').select('*').eq('project_id', id).maybeSingle() : { data: {} },
+    M() ? sb.from('price_changes').select('*').eq('project_id', id).order('changed_at') : { data: [] },
     sb.from('actual_hours').select('*').eq('project_id', id),
     sb.from('staff_lines').select('person_id, staff_line_periods(period_start,hours)').eq('version_id', s.current_version),
     sb.rpc('project_hours', { p_project: id })]);
   const ah = hx[0], sl = hx[1], ph = hx[2] || {};
   if (ph.error) fail('Could not load the logged hours', ph.error);
-  for (const r of [pl, cl, ac, mo, ah, sl]) if (r.error) { fail('Could not load the project', r.error); break; }
+  for (const r of [pl, cl, ac, mo, pc, ah, sl]) if (r.error) { fail('Could not load the project', r.error); break; }
   const planAll = {}; for (const l of sl.data || []) for (const x of l.staff_line_periods) planAll[x.period_start] = (planAll[x.period_start] || 0) + +x.hours; // every line, role-only ones too
   const plan = {}; for (const l of sl.data || []) if (l.person_id) for (const x of l.staff_line_periods) { plan[l.person_id] = plan[l.person_id] || {}; plan[l.person_id][x.period_start] = (plan[l.person_id][x.period_start] || 0) + +x.hours; }
-  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, hours: ah.data || [], ph: (Array.isArray(ph.data) ? ph.data : []).filter(x => x && x.source), plan, planAll, extra: keep || [], typed: {} };
+  det = { id, pro: pl.data || [], costs: cl.data || [], actual: ac.data || [], money: mo.data || {}, pc: pc.data || [], hours: ah.data || [], ph: (Array.isArray(ph.data) ? ph.data : []).filter(x => x && x.source), plan, planAll, extra: keep || [], typed: {} };
 }
 async function refresh(id) { await H.reloadAll(); if (id) await loadDetail(id); H.render(); }
 
@@ -178,6 +179,21 @@ function scenariosPanel(p, int) {
     <div class="scroll"><table class="scn"><thead><tr><th></th>${head}</tr></thead><tbody>${X.rows(ids, id => (det.scn || {})[id], id => id === 'main' ? [p.start_date, p.end_date] : X.dates(id), 'main', int)}</tbody></table></div>
     ${open ? '' : list.map(lines).join('')}</div>`;
 }
+// The signed price, and changing it when the contract is amended: admins and project admins, active projects only, with a reason and a date.
+function priceBlock(p, s, price, fin) {
+  const can = H.seesAll() && p.stage === 'active', ed = (pcEdit === p.id || (pcEdit && pcEdit.id === p.id)) && can, hist = det.pc || [];
+  const top = `<div class="bd row spread" style="border-top:1px solid var(--line);align-items:center;gap:12px"><dl class="kv" style="margin:0"><dt>Signed price</dt><dd><b>${money(price)}</b>${hist.length ? ` <span class="note">changed ${hist.length === 1 ? 'once' : hist.length + ' times'} since signing</span>` : ''}</dd></dl>
+    ${can && !ed ? `<button class="sm" data-act="p-pc-edit" data-v="${p.id}">Change signed price</button>` : ''}</div>`;
+  const form = ed ? `<div class="bd stack" style="gap:12px;border-top:1px solid var(--line)"><p class="note" style="margin:0">Use this when the contract itself changes, for example an amendment or added scope. Budget changes go through Reforecast instead.</p>
+    <div class="row" style="align-items:flex-end;gap:12px;flex-wrap:wrap"><label class="f">New signed price<input id="pc-price" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(price)}"></label>
+      <label class="f">Applies from${dateField('pc-on', '', usd(today()))}</label>
+      <label class="f" style="flex:1 1 260px;min-width:220px">Reason<input id="pc-reason" type="text" maxlength="300" autocomplete="off" placeholder="e.g. Amendment 1 adds a third run"></label></div>
+    <div class="row"><button class="primary" data-act="p-pc-save" data-v="${p.id}">Save new price</button><button data-act="p-pc-cancel">Cancel</button></div></div>` : '';
+  const list = hist.length ? `<div class="scroll" style="border-top:1px solid var(--line)"><table><thead><tr><th>Applies from</th><th class="n">From</th><th class="n">To</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>
+    ${hist.slice().reverse().map(x => `<tr><td>${dlabel(x.effective_on)}</td><td class="n">${x.old_price == null ? '–' : money(x.old_price)}</td><td class="n">${money(x.new_price)}</td><td class="wrapc">${esc(x.reason)}</td><td>${esc(pname(x.changed_by))} <span class="note">${tlabel(x.changed_at)}</span></td></tr>`).join('')}</tbody></table></div>` : '';
+  return top + form + list;
+}
+function closePc() { const el = $('#pc-dlg'); if (el) el.remove(); }
 function viewProject(id) {
   const p = D().projects.find(x => x.id === id), s = ov[id];
   if (!p || !s) return `<div class="panel"><div class="hd"><h2>Not available</h2></div><div class="bd"><p class="sub">This project does not exist, or it is not one you own or coordinate.</p><a class="back" href="#projects">← Projects</a></div></div>`;
@@ -254,7 +270,7 @@ function viewProject(id) {
   const contract = m && st && !int ? `<div class="panel" id="p-contract"><div class="hd"><h2>Signed contract</h2>${cu && !cte ? `<button class="sm" data-act="p-ct-edit" data-v="${id}">Edit</button>` : ''}</div>
     <div class="bd row" style="align-items:flex-end;gap:12px">${cte ? `<label class="f" style="flex:1;min-width:220px">Link to the signed contract<input id="contract" type="text" inputmode="url" autocomplete="off" value="${esc(cu)}" placeholder="Paste the Drive or Dropbox link"></label>
       <button class="primary" data-act="p-ct-save" data-v="${id}">${cu ? 'Save link' : 'Add link'}</button>${cu ? '<button data-act="p-ct-cancel">Cancel</button>' : ''}`
-      : `<a class="lnk" href="${esc(cu)}" target="_blank" rel="noopener">Open the signed contract</a><span class="note" style="overflow-wrap:anywhere">${esc(cu)}</span>`}</div></div>` : '';
+      : `<a class="lnk" href="${esc(cu)}" target="_blank" rel="noopener">Open the signed contract</a><span class="note" style="overflow-wrap:anywhere">${esc(cu)}</span>`}</div>${priceBlock(p, s, price, fin)}</div>` : '';
   const tabs = [['overview', 'Overview'], ['budget', 'Budget'], ['delivery', 'Delivery'], ...(margin || payments ? [['money', 'Money']] : [])], tab = tabs.some(t => t[0] === ptab) ? ptab : 'overview';
   return `<a class="back" href="#projects">← Projects</a>
   <div class="row spread" style="align-items:flex-start"><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
@@ -340,6 +356,25 @@ document.addEventListener('click', async e => {
     if (url && !/^https?:\/\/\S+$/i.test(url)) { toast('Paste the full link, starting with https://'); $('#contract').focus(); return; }
     const { error } = await sb.from('project_money').update({ contract_url: url }).eq('project_id', v); if (error) return fail('Could not save the contract link', error);
     toast(url ? 'Contract link saved' : 'Contract link removed'); det.money.contract_url = url; ctEdit = null; H.render(); }
+  else if (a === 'p-pc-edit') { pcEdit = v; H.render(); const i = $('#pc-reason'); if (i) i.focus(); }
+  else if (a === 'p-pc-cancel') { pcEdit = null; closePc(); H.render(); }
+  else if (a === 'p-pc-x') { if (pcEdit && pcEdit.id) pcEdit = pcEdit.id; closePc(); }
+  else if (a === 'p-pc-save') { // check here, then ask before changing: the price is what the contract says
+    const s = ov[v], old = +(s && s.price) || 0, np = H.num($('#pc-price').value), on = parseUS($('#pc-on').value), why = ($('#pc-reason').value || '').trim();
+    const stop = (el, msg) => { toast(msg); const i = $('#' + el); if (i) { i.classList.add('bad'); i.focus(); } };
+    if (!(np >= 0) || $('#pc-price').value.trim() === '') return stop('pc-price', 'Enter the new signed price');
+    if (Math.abs(np - old) < 0.005) return stop('pc-price', 'The new price is the same as the current one');
+    if (!on) return stop('pc-on', 'Enter the date as MM/DD/YYYY');
+    if (on > today()) return stop('pc-on', 'The date cannot be in the future');
+    if (!why) return stop('pc-reason', 'Add the reason, for example the contract amendment');
+    pcEdit = { id: v, np, on, why }; const y = payTotals(pays.filter(x => x.project_id === v));
+    closePc(); $('#app').insertAdjacentHTML('beforeend', `<div class="modal" id="pc-dlg"><div class="panel"><div class="hd"><h2>Change the signed price?</h2></div><div class="bd stack" style="gap:14px">
+      <p style="margin:0">${money(old)} → <b>${money(np)}</b> (${np > old ? '+' : '−'}${money(Math.abs(np - old))}), from ${dlabel(on)}.</p>
+      <ul class="chg"><li>Margin and the price shown everywhere use the new price.</li><li>The change, its reason and who made it are kept in the price history.</li>${Math.abs(y.sched - np) > 1 ? `<li>The invoice schedule adds up to ${money(y.sched)}, not the new price. Adjust it afterwards with Fit last instalment.</li>` : ''}</ul>
+      <div class="row"><button class="primary" data-act="p-pc-go" data-v="${v}">Change price</button><button data-act="p-pc-x">Cancel</button></div></div></div></div>`); }
+  else if (a === 'p-pc-go') { const c = pcEdit; if (!c || c.id !== v) return closePc();
+    const { error } = await sb.rpc('change_signed_price', { p_project: v, p_price: c.np, p_reason: c.why, p_effective_on: c.on }); if (error) return fail('Could not change the signed price', error);
+    closePc(); pcEdit = null; toast('Signed price changed'); await refresh(v); }
   else if (a === 'p-filter') { filter = v; H.render(); }
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
