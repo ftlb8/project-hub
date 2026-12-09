@@ -93,6 +93,14 @@ function rolesPanel() {
     <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">The client rate is what a quote charges per hour for that role. Quotes that are already signed keep their price. A role cannot be deleted, because people and past quotes point to it: deactivate it and it stops being offered for new people and quotes.</p></div></div>`;
 }
 const P = id => db.people.find(p => p.id === id);
+/* ---------- theme: follows the device unless the person picks light or dark; kept in this browser ---------- */
+const THEMES = ['system', 'light', 'dark'], TNAME = { system: 'System', light: 'Light', dark: 'Dark' };
+const theme = () => { let t = null; try { t = localStorage.getItem('theme'); } catch (e) {} return THEMES.includes(t) ? t : 'system'; };
+function setTheme(t) {
+  try { t === 'system' ? localStorage.removeItem('theme') : localStorage.setItem('theme', t); } catch (e) {}
+  if (t === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+}
+const themeBtn = () => { const t = theme(), n = TNAME[THEMES[(THEMES.indexOf(t) + 1) % THEMES.length]]; return `<button class="sm" data-act="theme" title="Theme: ${TNAME[t]}. Click for ${n}." aria-label="Theme: ${TNAME[t]}. Change to ${n}.">${TNAME[t]}</button>`; };
 const isAdmin = () => me && me.access_level === 'admin';
 const seesAll = () => me && (me.access_level === 'admin' || me.access_level === 'padmin');
 const compOf = id => db.comp.filter(c => c.person_id === id).sort((a, b) => a.effective_from.localeCompare(b.effective_from));
@@ -146,7 +154,7 @@ async function start() {
   const { data: list, error } = await sb.rpc('people_list'), em = (session.user.email || '').toLowerCase(), rows = (list || []).filter(x => (x.email || '').toLowerCase() === em); // access levels are not readable from the table itself
   if (error) { viewSignIn('Could not check your access: ' + error.message); return; }
   me = rows && rows[0] && rows[0].access_level !== 'none' ? rows[0] : null;
-  $('#who').innerHTML = `<span>${esc(me ? me.name : session.user.email)}${me ? ' · ' + LEVELS[me.access_level] : ''}</span><button class="sm" data-act="signout">Sign out</button>`;
+  $('#who').innerHTML = `<span>${esc(me ? me.name : session.user.email)}${me ? ' · ' + LEVELS[me.access_level] : ''}</span>${themeBtn()}<button class="sm" data-act="signout">Sign out</button>`;
   if (!me) { viewNoAccess(); return; }
   let back = ''; try { back = sessionStorage.getItem('after-signin') || ''; sessionStorage.removeItem('after-signin'); } catch (e) { /* storage blocked */ }
   if (!/^#[A-Za-z0-9-]+$/.test(back)) back = ''; // only a plain page link is restored
@@ -312,6 +320,7 @@ document.addEventListener('click', async e => {
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: v === 'any' ? { prompt: 'select_account' } : { hd: 'metaculus.com', prompt: 'select_account' } } }); // 'any' is for the test user; the database still only lets in addresses on the Team page
     if (error) fail('Could not start sign-in', error);
   }
+  else if (a === 'theme') { setTheme(THEMES[(THEMES.indexOf(theme()) + 1) % THEMES.length]); const b = document.querySelector('[data-act="theme"]'); if (b) b.outerHTML = themeBtn(); }
   else if (a === 'signout') { await sb.auth.signOut(); session = null; me = null; history.replaceState(null, '', location.pathname); viewSignIn(); }
   else if (a === 'person') { ui.person = v || null; ui.mode = 'view'; ui.cost = false; render(); if (v) { const el = $('#person-edit'); if (el) el.scrollIntoView({ block: 'start' }); if (v === 'new' && $('#p-name')) $('#p-name').focus({ preventScroll: true }); } }
   else if (a === 'team-gone') { ui.gone = !ui.gone; render(); }
