@@ -26,7 +26,9 @@ const logOf = p => T.logs.find(l => l.period_start === p);
 const entriesOf = p => T.entries.filter(e => e.period_start === p);
 const keyOf = e => e.project_id ? 'p:' + e.project_id : 'c:' + e.category_id;
 const hoursOf = p => sum(entriesOf(p), e => +e.hours || 0);
-const projOf = id => (H.data.projects || []).find(p => p.id === id);
+const timeOnly = () => H.me && H.me.access_level === 'time'; // gets a short list of projects made for the time sheet, not the project tables
+const projs = () => timeOnly() ? (T.tproj || []) : (H.data.projects || []);
+const projOf = id => projs().find(p => p.id === id);
 const catOf = id => T.cats.find(c => c.id === id);
 const nameOf = key => { const x = key[0] === 'p' ? projOf(key.slice(2)) : catOf(key.slice(2)); return x ? x.name : 'Removed target'; };
 const unitText = (u, v) => u === 'percent' ? fmt(v) + '%' : fmt(v) + ' h';
@@ -59,9 +61,10 @@ async function load() {
   const res = await Promise.all([
     sb.from('time_categories').select('*').order('sort'),
     sb.from('time_logs').select('*').eq('person_id', H.me.id),
-    sb.from('time_entries').select('*').eq('person_id', H.me.id)]);
+    sb.from('time_entries').select('*').eq('person_id', H.me.id),
+    timeOnly() ? sb.rpc('time_projects') : { data: null }]);
   for (const r of res) if (r.error) { fail('Could not load your time', r.error); return; }
-  T.cats = res[0].data || []; T.logs = res[1].data || []; T.entries = res[2].data || [];
+  T.cats = res[0].data || []; T.logs = res[1].data || []; T.entries = res[2].data || []; T.tproj = res[3].data || [];
 }
 
 /* ---------- calculation ---------- */
@@ -84,9 +87,9 @@ function refresh() {
 /* ---------- targets ---------- */
 function groups() {
   const used = new Set(entriesOf(S.period).map(keyOf)); for (const [k, v] of Object.entries(S.vals)) if (v !== '') used.add(k);
-  const byName = (a, b) => a.name.localeCompare(b.name), projects = H.data.projects || [], clients = H.data.clients || [];
+  const byName = (a, b) => a.name.localeCompare(b.name), projects = projs(), clients = (H.data && H.data.clients) || [];
   const proj = ty => projects.filter(p => p.type === ty && (p.stage === 'active' || used.has('p:' + p.id))).sort(byName)
-    .map(p => ({ key: 'p:' + p.id, name: p.name, sub: ty === 'client' ? ((clients.find(c => c.id === p.client_id) || {}).name || '') : '' }));
+    .map(p => ({ key: 'p:' + p.id, name: p.name, sub: ty === 'client' ? (p.client || (clients.find(c => c.id === p.client_id) || {}).name || '') : '' }));
   const cat = ty => T.cats.filter(c => c.type === ty && (c.active || used.has('c:' + c.id))).sort((a, b) => (a.sort - b.sort) || byName(a, b))
     .map(c => ({ key: 'c:' + c.id, name: c.name, sub: c.description || '' }));
   return [['Client projects', proj('client')], ['Internal projects', proj('internal')], ['General work', cat('general')], ['Time off', cat('time_off')]].filter(g => g[1].length);
@@ -160,7 +163,8 @@ function viewDone() { // the window shown right after a save: says it worked and
   const d = S.done; if (!d) return '';
   return `<div class="modal" id="t-done" role="dialog" aria-modal="true" aria-labelledby="t-done-h"><div class="panel"><div class="hd"><h2 id="t-done-h">Time saved</h2></div><div class="bd stack" style="gap:14px">
     <p style="margin:0">Your time for <b>${esc(plabel(d.saved))}</b> is logged.${d.next ? ` ${esc(plabel(d.next))} is still to log.` : ' You are up to date.'}</p>
-    <div class="row">${d.next ? `<button class="primary" data-act="t-done-next">Log ${esc(plabel(d.next))}</button><button data-act="t-done-home">Back to Home</button>` : `<button class="primary" data-act="t-done-home">Back to Home</button>`}<button class="ghost" data-act="t-done-close">Stay here</button></div></div></div></div>`;
+    <div class="row">${timeOnly() ? (d.next ? `<button class="primary" data-act="t-done-next">Log ${esc(plabel(d.next))}</button><button data-act="t-done-close">Done</button>` : `<button class="primary" data-act="t-done-close">Done</button>`)
+      : (d.next ? `<button class="primary" data-act="t-done-next">Log ${esc(plabel(d.next))}</button><button data-act="t-done-home">Back to Home</button>` : `<button class="primary" data-act="t-done-home">Back to Home</button>`) + '<button class="ghost" data-act="t-done-close">Stay here</button>'}</div></div></div></div>`;
 }
 function after() {
   if (S.done) { const b = document.querySelector('#t-done button'); if (b && b.focus) b.focus(); return; }

@@ -60,8 +60,13 @@ const tot = pl => { const h = (pl.staff || []).reduce((a, l) => a + (+l.hours ||
     sp = h * 170, sc = h * 80, ind = +(pl.indirect_pct || .1), budget = (sp + pro + mk) * (1 + ind), sug = budget * (1 + (+pl.adjustment_pct || 0)), price = +pl.target_price || sug, oh = sc * .3 + (pro + mk) * .1, own = sc + pro + mk + oh;
   return { hours: h, pro, markup: mk, pass: 0, rates_as_of: '2026-12-04', staff_price: sp, staff_cost: sc, indirect: (sp + pro + mk) * ind, budget, suggested: sug, price, overhead: oh, own, margin: price - own }; };
 const mainPl = () => ({ staff: T.staff_lines.filter(l => l.version_id === T.budget_versions.find(v => v.is_current).id), pro: T.pro_lines, costs: T.cost_lines, indirect_pct: T.project_money[0].indirect_pct, adjustment_pct: T.project_money[0].adjustment_pct, target_price: T.project_money[0].target_price });
+// ?as=o signs in as another sample person, ?level=time gives that person another access level
+// (kept for the tab in sessionStorage, because the app drops the query string when it tidies the address)
+const QS = new URLSearchParams(location.search); if (QS.has('as')) { sessionStorage.setItem('pv-as', QS.get('as')); sessionStorage.setItem('pv-level', QS.get('level') || ''); }
+const AS = sessionStorage.getItem('pv-as') || 'a', LV = sessionStorage.getItem('pv-level'); if (LV) T.people.find(p => p.id === AS).access_level = LV;
 const RPC = {
-  people_list: () => T.people.map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level) })),
+  people_list: () => T.people.filter(p => T.people.find(x => x.id === AS).access_level !== 'time' || p.id === AS).map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level), can_coordinate: !['none', 'time'].includes(p.access_level) })),
+  time_projects: () => T.projects.filter(p => p.stage === 'active').map(p => ({ id: p.id, name: p.name, type: p.type, stage: p.stage, client: (T.clients.find(c => c.id === p.client_id) || {}).name || null })),
   preview_budget: ({ payload }) => tot(payload),
   scenario_totals: () => [{ id: null, totals: tot(mainPl()) }, ...T.quote_scenarios.map(x => ({ id: x.id, totals: tot({ ...x.scope, ...T.quote_scenario_money.find(m => m.scenario_id === x.id).money }) }))],
   scenario_save: ({ p_project, p_id, p_name, p_payload: pl }) => { const sc = { start_date: pl.start_date, end_date: pl.end_date, description: pl.description, staff: pl.staff, pro: pl.pro, costs: pl.costs }, mo = { indirect_pct: pl.indirect_pct, adjustment_pct: pl.adjustment_pct, target_price: pl.target_price, payments: pl.payments };
@@ -87,7 +92,7 @@ const RPC = {
 };
 window.CONFIG = { url: 'x', key: 'x' };
 window.supabase = { createClient: () => ({ from: chain, rpc: (n, args) => Promise.resolve({ data: RPC[n] ? RPC[n](args || {}) : [], error: null }),
-  auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: 'a.longer.address@example.org' } } } }), onAuthStateChange: () => {}, signOut: () => Promise.resolve() } }) };
+  auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: AS + '.longer.address@example.org' } } } }), onAuthStateChange: () => {}, signOut: () => Promise.resolve() } }) };
 if (!location.hash) location.hash = '#team';
 </script>
 <script type="module" src="../web/select.js"></script>
