@@ -216,7 +216,7 @@ function personPanel(pe, T) {
       <label class="f">Time for projects %<input id="p-share" type="number" min="0" max="100" step="5" value="${Math.round(pe.project_share * 100)}"></label>
       <label class="f">Start date<input id="p-start" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(pe.start_date)}"></label>
       <label class="f">End date<input id="p-end" placeholder="MM/DD/YYYY" maxlength="10" value="${usd(pe.end_date)}"></label>
-      <label class="f">Access level<select id="p-access">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${pe.access_level === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <label class="f">Access level${pe.is_super && pe.id !== me.id ? ' <span class="note">(super admin: only they can change it)</span>' : ''}<select id="p-access" ${pe.is_super && pe.id !== me.id ? 'disabled' : ''}>${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${pe.access_level === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <p class="note" style="margin:0">Only admins see a person\u2019s role; everyone else sees their team. Email is the Google account they sign in with. Leave the end date empty while the person is active. The start date can stay empty; if you set one, they are not asked for time before it.${isNew ? ' Add the person first, then enter what they cost.' : ''}</p>
       <div class="row"><button class="primary" data-act="saveperson">${isNew ? 'Add person' : 'Save changes'}</button><button data-act="${isNew ? 'person' : 'person-cancel'}" data-v="">Cancel</button></div>
     </div></div>`;
@@ -225,7 +225,7 @@ function personPanel(pe, T) {
         <td class="n"><input id="cc-ben" type="text" inputmode="decimal" data-money autocomplete="off" placeholder="0" aria-label="Benefits per year" style="width:100px"></td>
         <td class="n"><input id="cc-oth" type="text" inputmode="decimal" data-money autocomplete="off" placeholder="0" aria-label="Other costs per year" style="width:100px"></td>
         <td colspan="3"><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="addcomp" data-v="${pe.id}">Save line</button><button class="sm" data-act="cost-cancel">Cancel</button></div></td></tr>` : '';
-  return `<div class="panel" id="person-edit"><div class="hd"><h2>${esc(pe.name)}</h2><div class="row" style="gap:6px"><button data-act="person-edit">Edit</button>${activeOn(pe, T) ? `<button data-act="deact" data-v="${pe.id}">Deactivate from today</button>` : ''}${close}</div></div>
+  return `<div class="panel" id="person-edit"><div class="hd"><h2>${esc(pe.name)}</h2><div class="row" style="gap:6px"><button data-act="person-edit">Edit</button>${activeOn(pe, T) && !(pe.is_super && pe.id !== me.id) ? `<button data-act="deact" data-v="${pe.id}">Deactivate from today</button>` : ''}${close}</div></div>
     <div class="bd stack" style="gap:18px"><dl class="facts">${PF.map(([k, l, f]) => `<div><dt>${l}</dt><dd>${esc(f(pe[k]))}</dd></div>`).join('')}</dl>
       <div><div class="row spread" style="margin-bottom:6px"><h2 style="margin:0">Cost history</h2>${ui.cost ? '' : '<button class="sm" data-act="cost-add">Add cost line</button>'}</div>
       <p class="note">Salary, benefits and other costs per year. Add a new line when any of them changes; earlier lines stay, so past work keeps the rate it had.</p>
@@ -255,7 +255,7 @@ function viewTeam() {
       <td class="wrapc">${r ? esc(r.name) : '<span class="mut">No role</span>'}</td>
       <td class="n stk">${+x.weekly_hours} h<small>${pct(x.project_share)} for projects</small></td><td class="n">${Math.round(avail(x))} h</td>
       <td class="n stk">${c ? money(tot(c)) + `<small>${money(costRate(x, T))}/h</small>` : '<span class="mut">–</span>'}</td>
-      <td class="n">${r && db.rates[r.id] != null ? money(db.rates[r.id]) + '/h' : '<span class="mut">–</span>'}</td><td>${LEVELS[x.access_level]}</td>
+      <td class="n">${r && db.rates[r.id] != null ? money(db.rates[r.id]) + '/h' : '<span class="mut">–</span>'}</td><td>${LEVELS[x.access_level]}${x.is_super ? ' <span class="pill">Super admin</span>' : ''}</td>
       <td><span class="pill ${on ? 'active' : ''}">${on ? 'Active' : x.end_date && x.end_date < T ? 'Left ' + dlabel(x.end_date) : 'Starts ' + dlabel(x.start_date)}</span></td></tr>`;
   };
   const edit = pe ? personPanel(pe, T) : '';
