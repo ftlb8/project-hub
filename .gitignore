@@ -3,3 +3,4 @@ node_modules
 supabase/.temp
 seed/
 tests/*.sql
+docs/HANDOFF.md
