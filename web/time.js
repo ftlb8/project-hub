@@ -83,7 +83,7 @@ function grpSums(items, c) {
   const v = items.reduce((a, x) => a + Math.max(0, parseFloat(S.vals[x.key]) || 0), 0), h = items.reduce((a, x) => a + (c.h[x.key] || 0), 0);
   return [S.unit === 'percent' ? fmt(v) + '%' : fmt(v) + ' h', S.unit === 'percent' ? fmt(h) + ' h' : ''];
 }
-function grpCells(items, c, i) { const [v, h] = grpSums(items, c); return `<td class="n" data-t-gv="${i}">${v}</td><td class="n" data-t-gh="${i}">${h}</td>`; }
+function grpCells(items, c, i) { if (items.length < 2) return '<td></td><td></td>'; const [v, h] = grpSums(items, c); return `<td class="n" data-t-gv="${i}">${v}</td><td class="n" data-t-gh="${i}">${h}</td>`; }
 function refresh() {
   if (!S.period || !$('#t-total')) return; const c = calc();
   $('#t-total').innerHTML = totalHtml(c);

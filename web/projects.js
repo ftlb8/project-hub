@@ -106,7 +106,8 @@ function viewList() {
   const split = shown.some(r => r.s.internal) && shown.some(r => !r.s.internal); // both kinds on screen: label each group on a band
   const cols = m ? 8 : 5, band = t => { if (!m) return `<tr class="grp"><td colspan="${cols}">${t}</td></tr>`; // group label with its subtotals: price, and the margin on that price
     const g = shown.filter(r => !!r.s.internal === (t === 'Internal projects') && !r.s.internal), pr = sum(g, r => +r.s.price || 0), mg = sum(g.filter(r => +r.s.price), r => r.s.forecast ? +r.s.forecast.margin : 0);
-    return `<tr class="grp"><td>${t}</td><td></td><td></td><td class="n">${g.length ? money(pr) : dash}</td><td></td><td class="n ${mcls(mg)}">${pr ? pct(mg / pr) : dash}</td><td></td><td></td></tr>`; };
+    if (g.length < 2) return `<tr class="grp"><td>${t}</td>${'<td></td>'.repeat(cols - 1)}</tr>`; // one project: its own row already says it
+    return `<tr class="grp"><td>${t}</td><td></td><td></td><td class="n">${money(pr)}</td><td></td><td class="n ${mcls(mg)}">${pr ? pct(mg / pr) : dash}</td><td></td><td></td></tr>`; };
   const chips = [['all', 'All open'], ['mine', 'Mine'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
   const kinds = [['all', 'All kinds'], ['client', 'Client'], ['internal', 'Internal'], ['product', 'Products']].map(([k, l]) => `<button data-act="p-kind" data-v="${k}" aria-pressed="${kind === k}">${l}</button>`).join('');
   return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? 'Every quote and project, from first price to final margin.' : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>

@@ -136,7 +136,7 @@ function detailReadOnly(r, p) {
   if (!r.log) return '<p class="note" style="margin:0">Nothing logged for this period.</p>';
   const unit = r.log.unit;
   const body = ORDER.map(g => [g, ents.filter(e => groupOf(keyOf(e)) === g).sort((a, b) => nameOf(keyOf(a)).localeCompare(nameOf(keyOf(b))))]).filter(g => g[1].length)
-    .map(([g, list]) => `<tr class="grp"><td>${g}</td><td class="n">${unitText(unit, sum(list, e => +e.value || 0))}</td><td class="n">${fmt(sum(list, e => +e.hours || 0))} h</td><td></td></tr>` + list.map(e => `<tr><td>${esc(nameOf(keyOf(e)))}</td>
+    .map(([g, list]) => (list.length < 2 ? `<tr class="grp"><td>${g}</td><td></td><td></td><td></td></tr>` : `<tr class="grp"><td>${g}</td><td class="n">${unitText(unit, sum(list, e => +e.value || 0))}</td><td class="n">${fmt(sum(list, e => +e.hours || 0))} h</td><td></td></tr>`) + list.map(e => `<tr><td>${esc(nameOf(keyOf(e)))}</td>
       <td class="n">${+e.value > 0 ? unitText(unit, e.value) : NARROW}</td><td class="n">${+e.value > 0 ? fmt(e.hours) + ' h' : NARROW}</td><td class="mut">${esc(noteOf(e, unit))}</td></tr>`).join('')).join('');
   return `<div class="scroll"><table class="tc3"><thead><tr><th>Project or category</th><th class="n">${unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">In hours</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="4" class="mut">No lines.</td></tr>'}</tbody></table></div>`;
 }
@@ -146,7 +146,7 @@ function detailEditor(r, p) {
   const unitUi = ed.hasLog ? `<span class="note">Logged in ${ed.unit === 'percent' ? 'percentages' : 'hours'}. The unit cannot change.</span>`
     : `<div class="t-ctl"><div class="f"><span id="tt-unit-l">Log in</span><div class="seg" role="group" aria-labelledby="tt-unit-l"><button data-act="tt-unit" data-v="percent" aria-pressed="${ed.unit === 'percent'}">Percentages</button><button data-act="tt-unit" data-v="hours" aria-pressed="${ed.unit === 'hours'}">Hours</button></div></div></div>`;
   const rows = editTargets(used).map(([g, items]) => { const ks = items.map(x => x.key), [gv, gh] = grpSums(ks, c);
-    return `<tr class="grp" data-tt-gk="${esc(ks.join('|'))}"><td>${g}</td><td class="n">${gv}</td><td class="n">${gh}</td><td></td></tr>` + items.map(x => {
+    return (ks.length < 2 ? `<tr class="grp"><td>${g}</td><td></td><td></td><td></td></tr>` : `<tr class="grp" data-tt-gk="${esc(ks.join('|'))}"><td>${g}</td><td class="n">${gv}</td><td class="n">${gh}</td><td></td></tr>`) + items.map(x => {
     const e = byKey[x.key];
     return `<tr><td class="name"><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</td>
       <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-tt-in="${x.key}" value="${esc(ed.vals[x.key] ?? '')}" aria-label="${esc(x.name)}, ${ed.unit === 'percent' ? 'percent' : 'hours'}" style="width:90px"></td>
@@ -175,7 +175,7 @@ function viewWent(p) {
   const share = h => total ? Math.round(h / total * 100) + '%' : '0%';
   const rows = ORDER.map(g => [g, keys.filter(k => groupOf(k) === g).sort((a, b) => by[b].hours - by[a].hours)]).filter(g => g[1].length)
     .map(([g, list]) => { const gh = sum(list, k => by[k].hours), gp = new Set(list.flatMap(k => [...by[k].people])).size;
-      return `<tr class="grp"><td>${g}</td><td class="n">${gp}</td><td class="n">${fmt(gh)} h</td><td class="n">${share(gh)}</td></tr>` + list.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${by[k].people.size}</td><td class="n">${fmt(by[k].hours)} h</td><td class="n">${share(by[k].hours)}</td></tr>`).join(''); }).join('');
+      return (list.length < 2 ? `<tr class="grp"><td>${g}</td><td></td><td></td><td></td></tr>` : `<tr class="grp"><td>${g}</td><td class="n">${gp}</td><td class="n">${fmt(gh)} h</td><td class="n">${share(gh)}</td></tr>`) + list.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${by[k].people.size}</td><td class="n">${fmt(by[k].hours)} h</td><td class="n">${share(by[k].hours)}</td></tr>`).join(''); }).join('');
   const gen = sum(keys.filter(k => groupOf(k) === 'General work' || groupOf(k) === 'Time off'), k => by[k].hours);
   const inner = !keys.length ? '<div class="bd"><p class="sub">Nothing logged for this period yet.</p></div>'
     : `<div class="scroll"><table class="tc3"><thead><tr><th>Project or category</th><th class="n">People</th><th class="n">Hours</th><th class="n">Share of logged hours</th></tr></thead><tbody>${rows}

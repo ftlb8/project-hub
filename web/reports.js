@@ -121,7 +121,7 @@ function tableProject(m) {
   const { groups, colTotals } = byProject(m), cols = m.list.length + 3;
   const head = `<tr><th>Project or category</th>${m.list.map(p => pe().phead ? pe().phead(p) : `<th class="n">${plabel(p)}</th>`).join('')}<th class="n">Total</th><th class="n">Share</th></tr>`;
   const body = groups.map(([g, rows]) => { const gt = sum(rows, t => t.total);
-    return `<tr class="grp"><td>${g}</td>${m.list.map(p => `<td class="n">${hrs(sum(rows, t => t.per[p] || 0))}</td>`).join('')}<td class="n">${fmt(gt)}</td><td class="n">${percent(gt / m.total)}</td></tr>` + rows.map(t => `<tr><td>${esc(t.name)}</td>${m.list.map(p => `<td class="n">${hrs(t.per[p])}</td>`).join('')}<td class="n"><b>${fmt(t.total)}</b></td><td class="n">${percent(t.total / m.total)}</td></tr>`).join(''); }).join('');
+    return (rows.length < 2 ? `<tr class="grp"><td>${g}</td>${'<td></td>'.repeat(cols - 1)}</tr>` : `<tr class="grp"><td>${g}</td>${m.list.map(p => `<td class="n">${hrs(sum(rows, t => t.per[p] || 0))}</td>`).join('')}<td class="n">${fmt(gt)}</td><td class="n">${percent(gt / m.total)}</td></tr>`) + rows.map(t => `<tr><td>${esc(t.name)}</td>${m.list.map(p => `<td class="n">${hrs(t.per[p])}</td>`).join('')}<td class="n"><b>${fmt(t.total)}</b></td><td class="n">${percent(t.total / m.total)}</td></tr>`).join(''); }).join('');
   const foot = `<tr class="total"><td>Total</td>${m.list.map(p => `<td class="n">${hrs(colTotals[p])}</td>`).join('')}<td class="n">${fmt(m.total)}</td><td class="n">100%</td></tr>`;
   return `<table class="stick tc${m.list.length + 2}"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
 }

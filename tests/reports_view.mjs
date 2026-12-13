@@ -55,7 +55,7 @@ check('by project: header has the periods, Total and Share', t[0].cells.join('|'
 check('by project: zero hours shown as a dash, zero-hour entry gives no row', t.find(r => r.cells[0] === 'Hub').cells.join('|') === 'Hub|20|10|30|18%' && !t.some(r => r.cells[0] === 'Unused') && t.find(r => r.cells[0] === 'Admin').cells.join('|') === 'Admin|10|6|16|10%');
 check('by project: Vacation row', t.find(r => r.cells[0] === 'Vacation').cells.join('|') === 'Vacation|10|8|18|11%');
 check('by project: total row', t[t.length - 1].cls === 'total' && t[t.length - 1].cells.join('|') === 'Total|80|86|166|100%');
-check('by project: group band carries its subtotals', /<tr class="grp"><td>Client projects<\/td>(<td class="n">[^<]*<\/td>){4}<\/tr>/.test(html));
+check('by project: a group of one item has no subtotals (its row says it)', /<tr class="grp"><td>Client projects<\/td>(<td><\/td>){4}<\/tr>/.test(html));
 check('by project: table is sticky, has its Total column marked and is in .scroll', /<div class="scroll"><table class="stick tc4">/.test(html));
 
 await clickOn('rp-view', 'person'); html = pg.view(); t = rows(html);
