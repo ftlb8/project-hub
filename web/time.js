@@ -4,7 +4,7 @@ const H = window.Hub, { sb, $, esc, dlabel, toast, fail } = H;
 
 /* ---------- state ---------- */
 const T = { cats: [], logs: [], entries: [] };
-const S = { period: null, unit: 'percent', vals: {}, dirty: false, confirm: null, scroll: false, saving: false };
+const S = { pastAll: false, period: null, unit: 'percent', vals: {}, dirty: false, confirm: null, scroll: false, saving: false };
 const NARROW = '<span class="mut">–</span>';
 
 /* ---------- helpers ---------- */
@@ -156,10 +156,10 @@ function viewHistory() {
     <div class="legend">${order.map(k => `<span><i style="background:${color(k)}"></i>${esc(nameOf(k))}</span>`).join('')}</div></div>
     <div class="scroll"><table class="tcl"><thead><tr><th>Totals</th><th class="n">Hours</th><th class="n">Share</th></tr></thead><tbody>${order.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${fmt(all[k])} h</td><td class="n">${grand ? Math.round(all[k] / grand * 100) : 0}%</td></tr>`).join('')}</tbody></table></div>`;
   const past = !logs.length ? '<div class="bd"><p class="sub">No periods logged yet.</p></div>' : `<div class="scroll"><table><thead><tr><th>Period</th><th>Unit</th><th class="n">Hours</th><th>Last saved</th><th></th></tr></thead><tbody>
-    ${logs.map(l => `<tr><td>${plabel(l.period_start)}</td><td>${l.unit === 'percent' ? 'Percentages' : 'Hours'}</td><td class="n">${fmt(hoursOf(l.period_start))} h of ${fmt(l.expected_hours != null ? l.expected_hours : expected(l.period_start))} h</td><td>${dlabel((l.updated_at || '').slice(0, 10))}</td>
-      <td class="n"><button class="sm" data-act="t-edit" data-v="${l.period_start}">Edit</button></td></tr>`).join('')}</tbody></table></div>`;
+    ${(S.pastAll ? logs : logs.slice(0, 4)).map(l => `<tr><td>${plabel(l.period_start)}</td><td>${l.unit === 'percent' ? 'Percentages' : 'Hours'}</td><td class="n">${fmt(hoursOf(l.period_start))} h of ${fmt(l.expected_hours != null ? l.expected_hours : expected(l.period_start))} h</td><td>${dlabel((l.updated_at || '').slice(0, 10))}</td>
+      <td class="n"><button class="sm" data-act="t-edit" data-v="${l.period_start}">Edit</button></td></tr>`).join('')}</tbody></table></div>${logs.length > 4 ? `<div class="bd" style="border-top:1px solid var(--line);padding-block:10px"><button class="sm" data-act="t-pastall" aria-expanded="${S.pastAll}">${S.pastAll ? 'Show the last 4 only' : 'Show all ' + logs.length + ' periods'}</button></div>` : ''}`;
   return `<div class="panel"><div class="hd"><h2>Where my time went</h2><span class="note">Last ${last6.length || 6} logged periods</span></div>${dash}</div>
-    <div class="panel"><div class="hd"><h2>Past periods</h2></div>${past}</div>`;
+    <div class="panel"><div class="hd"><h2>Past periods</h2><span class="cnt">${logs.length}</span></div>${past}</div>`;
 }
 
 function view() {
@@ -199,6 +199,7 @@ async function save() {
 }
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t || !/^t-/.test(t.dataset.act) || !H.me) return; const a = t.dataset.act, v = t.dataset.v;
+  if (a === 't-pastall') { S.pastAll = !S.pastAll; H.render(); return; }
   if (a === 't-log' || a === 't-edit') select(v);
   else if (a === 't-unit') { if (v === S.unit) return; if (hasVals()) { S.confirm = { kind: 'unit', to: v }; } else { S.unit = v; S.vals = {}; S.dirty = false; } H.render(); }
   else if (a === 't-unit-yes') { S.unit = S.confirm.to; S.vals = {}; S.dirty = false; S.confirm = null; H.render(); }

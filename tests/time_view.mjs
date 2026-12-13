@@ -45,4 +45,9 @@ const upToDate = /Periods to log<\/span><b>0</.test(html);
 check('up to date: no form, no project list, no Save button', !upToDate || (/<b>You are up to date\.<\/b>/.test(html) && !/data-t-in=|data-act="t-save"|id="t-period"/.test(html)));
 check('up to date: points to Edit under Past periods, which is still shown', !upToDate || (/use Edit under Past periods/.test(html) && /Past periods/.test(html) && /data-act="t-edit"/.test(html)));
 check('up to date state was reached in this test', upToDate);
+// Past periods: the last 4 show, the rest behind a "Show all" button
+logs = ['2026-09-01', '2026-09-16', '2026-10-01', '2026-10-16', '2026-11-01', '2026-11-16'].map((d, i) => ({ person_id: 'm', period_start: d, unit: 'hours', expected_hours: 88, updated_at: '2026-12-0' + (i + 1) + 'T10:00:00Z' }));
+await pg.load(); html = pg.view();
+const pastRows = h => (h.split('Past periods')[1] || '').split('data-act="t-edit"').length - 1;
+check('six logs: past periods show the last 4', pastRows(html) === 4 && /Show all 6 periods/.test(html) && !/data-v="2026-09-01">Edit/.test(html));
 process.exit(fails ? 1 : 0);
