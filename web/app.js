@@ -190,7 +190,45 @@ function render() {
     : h === 'reports' ? (seesAll() ? (page ? page.view(h) : soon('Reports')) : notYours('Reports are open to admins and project admins.'))
     : page ? page.view(h) : soon((TABS.find(t => t[0] === h) || TABS[0])[1]);
   if (page && page.after) page.after();
+  fold();
 }
+/* Past half-months in a grid (table.fold) fold into one "Earlier" column that shows their total.
+   The choice is kept per grid (data-fold) in this browser; folded is the default. */
+const FOLD_KEY = k => 'hub.fold.' + k;
+function foldVal(td) { // the hours a cell holds: data-h, else its input (or the estimate shown in it), else the number in its text
+  if (td.dataset.h != null) return +td.dataset.h || 0;
+  const i = td.querySelector('input'); if (i) return parseFloat(i.value !== '' ? i.value : i.placeholder) || 0;
+  const t = (td.querySelector('b') || td).textContent; return parseFloat(t.replace(/[^0-9.\-]/g, '')) || 0;
+}
+function foldSync(root) { // recomputes the Earlier totals, after figures change without a redraw
+  (root || document).querySelectorAll('table.fold.folded').forEach(tb => {
+    const idx = JSON.parse(tb.dataset.past || '[]');
+    tb.querySelectorAll('tbody tr').forEach(tr => { const e = tr.querySelector('td.earlier'); if (!e) return;
+      const v = idx.reduce((a, i) => a + (tr.children[i] && !tr.children[i].classList.contains('earlier') ? foldVal(tr.children[i]) : 0), 0);
+      e.textContent = v ? (Math.round(v * 10) / 10).toLocaleString('en-US') + ' h' : '–'; });
+  });
+}
+function fold() {
+  const T = today(), endP = Hub.period && Hub.period.endP; if (!endP) return;
+  document.querySelectorAll('table.fold').forEach(tb => {
+    const hr = tb.querySelector('thead tr'); if (!hr || hr.querySelector('th.earlier')) return;
+    const ths = [...hr.children], past = ths.map((th, i) => th.dataset.p && endP(th.dataset.p) < T ? i : -1).filter(i => i >= 0);
+    if (!past.length) return;
+    const key = tb.dataset.fold || 'grid', folded = localStorage.getItem(FOLD_KEY(key)) !== 'open', at = past[0], n = past.length;
+    tb.dataset.past = JSON.stringify(past.map(i => i + 1)); // positions once the Earlier column is in
+    tb.classList.toggle('folded', folded);
+    const th = document.createElement('th'); th.className = 'n earlier';
+    th.innerHTML = `<button class="sm ghost" data-fold="${key}" aria-expanded="${!folded}" title="${folded ? 'Show' : 'Fold'} the ${n} past half-month${n === 1 ? '' : 's'}">${folded ? '▸ Earlier' : '◂ Fold'}</button>${folded ? `<small>${n} half-month${n === 1 ? '' : 's'}</small>` : ''}`;
+    hr.insertBefore(th, ths[at]);
+    tb.querySelectorAll('tbody tr').forEach(tr => { if (tr.children.length !== ths.length) return; // rows that span the grid keep their shape
+      const td = document.createElement('td'); td.className = 'n earlier'; tr.insertBefore(td, tr.children[at]); });
+    if (folded) tb.querySelectorAll('tr').forEach(tr => { if (!tr.querySelector('.earlier')) return; past.forEach(i => { const c = tr.children[i + 1]; if (c) c.classList.add('pastcol'); }); });
+  });
+  foldSync();
+}
+document.addEventListener('click', e => { const b = e.target.closest('button[data-fold]'); if (!b) return; e.stopPropagation();
+  const k = b.dataset.fold, open = b.getAttribute('aria-expanded') !== 'true'; localStorage.setItem(FOLD_KEY(k), open ? 'open' : 'folded'); render(); }, true);
+document.addEventListener('input', e => { const tb = e.target.closest && e.target.closest('table.fold.folded'); if (tb) foldSync(tb.parentNode); });
 const soon = name => `<div><h1>${name}</h1><p class="sub">This page is being built. Projects, Quotes, Team and Settings are ready.</p></div>`;
 const notYours = m => `<div class="panel"><div class="hd"><h2>Not available at your access level</h2></div><div class="bd"><p class="sub">${m}</p></div></div>`;
 
@@ -420,7 +458,7 @@ const mval = v => v === '' || v == null || isNaN(+v) ? '' : '$' + (+v).toLocaleS
 // a money field shows plain digits while it is being typed in, and currency once you leave it
 document.addEventListener('focusin', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && !t.disabled && t.value.trim() !== '') { const n = num(t.value); t.value = n ? String(n) : ''; t.select(); } });
 document.addEventListener('focusout', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && t.value.trim() !== '') t.value = mval(Math.max(0, num(t.value))); });
-const Hub = window.Hub = { num, mval, testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, timeOnly, render,
+const Hub = window.Hub = { num, mval, fold, foldSync, testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, timeOnly, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
     const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();

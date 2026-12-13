@@ -29,7 +29,7 @@ const pOf = n => { const y = Math.floor(n / 24), r = n % 24; return y + '-' + St
 const lastD = iso => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).getUTCDate();
 const endP = s => s.slice(8) === '01' ? s.slice(0, 8) + '15' : s.slice(0, 8) + String(lastD(s)).padStart(2, '0');
 const plabel = s => MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + '–' + (+endP(s).slice(8)) + ', ' + s.slice(0, 4);
-const phead = s => `<th class="n per">${MON[+s.slice(5, 7) - 1]} ${+s.slice(8)}–${+endP(s).slice(8)}<small>${s.slice(0, 4)}</small></th>`;
+const phead = s => `<th class="n per" data-p="${s}">${MON[+s.slice(5, 7) - 1]} ${+s.slice(8)}–${+endP(s).slice(8)}<small>${s.slice(0, 4)}</small></th>`;
 const snapD = (iso, k) => { const d = +iso.slice(8); return iso.slice(0, 8) + (k === 'start' ? (d < 16 ? '01' : '16') : (d <= 15 ? '15' : String(lastD(iso)))); };
 function periods(d) { if (!d.start || !d.end || d.end < d.start) return []; const a = pi(d.start), b = Math.min(pi(d.end), a + 71), o = []; for (let n = a; n <= b; n++) o.push(pOf(n)); return o; }
 const planned = (l, per, s) => l.dist ? (+l.dist[s] || 0) : (per.length ? (+l.hours || 0) / per.length : 0);
@@ -264,7 +264,7 @@ function viewBuilder() {
     <div class="panel" id="qs-hours"><div class="hd"><h2>Hours by half-month</h2><span class="note">When the hours above fall. This feeds the Capacity page</span></div>
       ${d.staffing.some(l => l.ask) ? `<div class="bd asks">${d.staffing.map((l, i) => l.ask ? `<div class="ask"><span><b>${esc(lineName(l))}</b> has hours entered by hand. Now the dates have changed:</span>
         <button class="sm" data-act="linedates" data-v="${i}" data-o="shift">Move with the start date</button><button class="sm" data-act="linedates" data-v="${i}" data-o="even">Spread evenly</button><button class="sm" data-act="linedates" data-v="${i}" data-o="keep">Leave as they are</button></div>` : '').join('')}</div>` : ''}
-      ${!per.length ? '<div class="bd"><p class="note">Set a start and an end date at the top. The half-months then appear here.</p></div>' : !d.staffing.length ? '<div class="bd"><p class="note">Add people in People and hours first.</p></div>' : `<div class="scroll"><table class="hrs stick tc2"><thead><tr><th>Person or role</th><th class="n">Total hours</th>${per.map(phead).join('')}</tr></thead><tbody>
+      ${!per.length ? '<div class="bd"><p class="note">Set a start and an end date at the top. The half-months then appear here.</p></div>' : !d.staffing.length ? '<div class="bd"><p class="note">Add people in People and hours first.</p></div>' : `<div class="scroll"><table class="hrs stick tc2 fold" data-fold="quote"><thead><tr><th>Person or role</th><th class="n">Total hours</th>${per.map(phead).join('')}</tr></thead><tbody>
       ${d.staffing.map((l, i) => `<tr><td><b id="b-w-${i}"></b><div class="note" style="margin-top:3px;white-space:normal"><span id="b-m-${i}"></span> <button class="ghost sm" id="b-r-${i}" data-act="evenline" data-v="${i}">Back to an even spread</button></div></td>
         <td class="n" id="b-t-${i}"></td>
         ${per.map(s => `<td class="hc" id="b-c-${i}-${s}"><input id="b-i-${i}-${s}" type="number" min="0" step="1" data-s="${i}" data-c="${s}" aria-label="Hours in ${plabel(s)}"><small id="b-l-${i}-${s}"></small></td>`).join('')}</tr>`).join('')}
@@ -303,7 +303,7 @@ function refresh() {
         lab.textContent = pct(t); cell.className = 'hc ' + capCls(t); } else { lab.textContent = l.role_id ? 'role' : ''; cell.className = 'hc'; } });
   });
   d.pro.forEach((x, i) => { const el = byId('b-fa-' + i); if (el) el.textContent = money((+x.n || 0) * (+x.hours || 0) * (+x.rate || 0)); });
-  paint(); clearTimeout(timer); timer = setTimeout(preview, 300);
+  paint(); if (H.foldSync) H.foldSync(); clearTimeout(timer); timer = setTimeout(preview, 300);
 }
 async function preview() {
   if (!draft) return; const n = ++seq, { data, error } = await sb.rpc('preview_budget', { payload: payloadOf(draft) });
