@@ -5,7 +5,11 @@
    - Red, green and amber are status only: over, under or on track, watch.
    - Pills for buttons and tabs, 10px corners for panels, filled fields, floating menus with a shadow.
    - At most one colour block per page: .hi for the result of the page, .act for something that needs you.
-   - Group labels sit on a band (tr.grp) so they never read as items. */
+   - Group labels sit on a band (tr.grp) so they never read as items.
+   Table style "B" (Dec 2026): panel title on the surface with no rule under it, header row on --th, rows in alternate shades,
+   group rows unshaded with a strong rule above, totals on a violet band, the key column (table.tcl, last column) tinted.
+   The title marker is grey unless the panel carries a status (.panel.bad / .warn / .good), with an optional count chip (.cnt).
+   Descriptions beside panel titles are hidden; a .note that carries state keeps class "keep". */
 :root{
   --bg:#ededed; --surface:#ffffff; --sunk:#f2f2f2; --band:#e7e7ea; --band-fg:#5c5e6a;
   --ink:#262837; --body:#4b4d5b; --muted:#676973; --line:#dcdce0;
@@ -14,6 +18,7 @@
   --th:#f6f6f8; --line2:#c6c6cf; --fill:#f0f0f3; --menu:#ffffff; --hover:#efeff3; --shadow:0 12px 32px rgba(20,23,30,.16);
   --hi:#262837; --hi-fg:#ffffff; --act:#e4dcee; --act-fg:#3c2b45;
   --good:#07805c; --good-soft:#dff3ea; --warn:#8a5f00; --warn-soft:#fbefcf; --bad:#c2332f; --bad-soft:#fde3e2;
+  --zeb:#f1f1f5; --tc:#f5f2ff; --tcz:#efeafd; --rule:#262837;
   --display:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
@@ -23,7 +28,7 @@
   --accent:#a98dff; --accent-soft:#2c2545; --on-accent:#15171e; --nav-accent:#a98dff;
   --th:#1b1d25; --line2:#454856; --fill:#262933; --menu:#2a2d38; --hover:#363a47; --shadow:0 12px 32px rgba(0,0,0,.5);
   --hi:#f2f3f7; --hi-fg:#15171e; --act:#3c2b45; --act-fg:#e4dcee;
-  --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; color-scheme:dark } }
+  --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; --zeb:#1c1e27; --tc:#1c1a28; --tcz:#221f30; --rule:#c9cad3; color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#23252e; --surface:#15171e; --sunk:#1f212a; --band:#2b2d37; --band-fg:#c3c4cb;
   --ink:#f2f3f7; --body:#cfd0d6; --muted:#a7a8ad; --line:#353741;
@@ -31,7 +36,7 @@
   --accent:#a98dff; --accent-soft:#2c2545; --on-accent:#15171e; --nav-accent:#a98dff;
   --th:#1b1d25; --line2:#454856; --fill:#262933; --menu:#2a2d38; --hover:#363a47; --shadow:0 12px 32px rgba(0,0,0,.5);
   --hi:#f2f3f7; --hi-fg:#15171e; --act:#3c2b45; --act-fg:#e4dcee;
-  --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; color-scheme:dark }
+  --good:#19d8a2; --good-soft:#173a33; --warn:#ffc630; --warn-soft:#40371c; --bad:#ff6b68; --bad-soft:#4a2529; --zeb:#1c1e27; --tc:#1c1a28; --tcz:#221f30; --rule:#c9cad3; color-scheme:dark }
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--body);font-family:var(--font);font-size:14px;line-height:1.45;font-weight:450;-webkit-font-smoothing:antialiased}
@@ -357,3 +362,28 @@ button.chipx{display:inline-flex;align-items:center;gap:8px;background:var(--acc
 .qjump{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;background:var(--bg);position:sticky;top:0;z-index:4}
 @media (min-width:701px){ .qjump{top:var(--chrome-h,100px)} }
 @media (min-width:901px){ .qjump~.cols .sum{top:calc(var(--chrome-h,100px) + 56px)} }
+
+/* ---------- table style B (Dec 2026) ---------- */
+.panel>.hd{border-bottom:0}
+.panel>.hd+.bd{padding-top:2px}
+.panel>.hd h2::before{background:var(--line2)}
+.panel.bad>.hd h2::before{background:var(--bad)} .panel.warn>.hd h2::before{background:var(--warn)} .panel.good>.hd h2::before{background:var(--good)}
+.panel>.hd>.note:not(.keep){display:none}
+.cnt{font-size:12.5px;font-weight:650;padding:2px 9px;border-radius:999px;background:var(--sunk);color:var(--muted);margin-left:auto;white-space:nowrap}
+.panel.bad .cnt{background:var(--bad-soft);color:var(--bad)} .panel.warn .cnt{background:var(--warn-soft);color:var(--warn)} .panel.good .cnt{background:var(--good-soft);color:var(--good)}
+table:has(thead) tbody tr:nth-child(even):not(.grp):not(.total):not(.subrow) td{background:var(--zeb)}
+tr.grp td{background:transparent;color:var(--ink);font-size:14px;letter-spacing:0;text-transform:none;font-weight:700;padding-block:12px 10px;border-top:2px solid var(--rule);border-bottom-color:var(--line)}
+tbody tr:first-child.grp td{border-top:0}
+tr.grp~tr:not(.grp):not(.total) td:first-child{padding-left:30px}
+tr.total td{background:var(--accent-soft);border-top:2px solid var(--accent);color:var(--ink);font-weight:700;font-size:15px;padding-block:12px}
+table.tcl th:last-child,table.tcl td:last-child{background:var(--tc);border-left:1px solid var(--line2)}
+table.tcl th:last-child{color:var(--ink)}
+table.tcl tbody tr:nth-child(even):not(.grp):not(.total) td:last-child{background:var(--tcz)}
+table.tcl tr.total td:last-child{background:var(--accent-soft);color:var(--accent);font-weight:800}
+/* stat tiles: a status stripe on top and the number in the status colour */
+.stat.bad,.stat.warn,.stat.good,.stat.act{box-shadow:inset 0 3px 0 var(--st)}
+.stat.bad,.stat.act{--st:var(--bad)} .stat.warn{--st:var(--warn)} .stat.good{--st:var(--good)}
+.stat.act{background:var(--surface);border-color:var(--line)}
+.stat.act span,.stat.act small{color:var(--muted);opacity:1}
+.stat.bad b,.stat.warn b,.stat.good b,.stat.act b{color:var(--st);font-size:23px}
+.stat.act small,.stat.bad small,.stat.warn small{color:var(--st)}

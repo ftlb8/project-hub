@@ -158,7 +158,7 @@ function viewWho(rows, p) {
       <td class="n"><button class="sm" data-act="tt-open" data-v="${r.x.id}" aria-expanded="${open}">${open ? 'Close' : canEdit() ? 'View or correct' : 'View'}</button></td></tr>`;
     return tr + (open ? `<tr class="tt-detail"><td colspan="6"><div class="tt-in">${canEdit() ? detailEditor(r, p) : detailReadOnly(r, p)}</div></td></tr>` : '');
   }).join('');
-  return `<div class="panel"><div class="hd"><h2>Who has logged</h2><span class="note">${plabel(p)}</span></div><div class="scroll"><table><thead><tr><th>Person</th><th>Status</th><th>Unit</th><th class="n">Hours</th><th>Last saved</th><th></th></tr></thead>
+  return `<div class="panel"><div class="hd"><h2>Who has logged</h2><span class="note keep">${plabel(p)}</span></div><div class="scroll"><table><thead><tr><th>Person</th><th>Status</th><th>Unit</th><th class="n">Hours</th><th>Last saved</th><th></th></tr></thead>
     <tbody>${body || '<tr><td colspan="6" class="mut">No one is expected to log in this period.</td></tr>'}</tbody></table></div></div>`;
 }
 function viewWent(p) {
@@ -173,7 +173,7 @@ function viewWent(p) {
     : `<div class="scroll"><table><thead><tr><th>Project or category</th><th class="n">People</th><th class="n">Hours</th><th class="n">Share of logged hours</th></tr></thead><tbody>${rows}
       <tr class="total"><td>Total</td><td class="n">${people.size}</td><td class="n">${fmt(total)} h</td><td class="n">100%</td></tr></tbody></table></div>
       <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">General work and time off: ${share(gen)} of logged hours</p></div>`;
-  return `<div class="panel"><div class="hd"><h2>Where the time went</h2><span class="note">${plabel(p)}</span></div>${inner}</div>`;
+  return `<div class="panel"><div class="hd"><h2>Where the time went</h2><span class="note keep">${plabel(p)}</span></div>${inner}</div>`;
 }
 // Time categories: saved rows that read as text. One row at a time opens for editing; a category is never deleted
 // (past logs point to it), only deactivated.

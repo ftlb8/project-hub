@@ -142,7 +142,7 @@ function view() {
     <div class="f"><span id="rp-view-l">View</span><div class="seg" role="group" aria-labelledby="rp-view-l"><button data-act="rp-view" data-v="project" aria-pressed="${v === 'project'}">By project</button><button data-act="rp-view" data-v="person" aria-pressed="${v === 'person'}">By person</button></div></div>
     <button class="r-dl" data-act="rp-csv" ${empty ? 'disabled' : ''}>Download CSV</button></div>`;
   if (empty) return `${head}${ctl}<div class="panel"><div class="bd"><p class="sub">Nothing is logged ${S.from === S.to ? 'in' : 'from'} ${plabel(S.from)}${S.from === S.to ? '' : ' to ' + plabel(S.to)}.</p></div></div>`;
-  return `${head}${ctl}${stats(m)}<div class="panel"><div class="hd"><h2>${v === 'project' ? 'Hours by project' : 'Hours by person'}</h2><span class="note">${S.from === S.to ? plabel(S.from) : plabel(S.from) + ' to ' + plabel(S.to)}</span></div>
+  return `${head}${ctl}${stats(m)}<div class="panel"><div class="hd"><h2>${v === 'project' ? 'Hours by project' : 'Hours by person'}</h2><span class="note keep">${S.from === S.to ? plabel(S.from) : plabel(S.from) + ' to ' + plabel(S.to)}</span></div>
     <div class="scroll">${v === 'project' ? tableProject(m) : tablePerson(m)}</div></div>`;
 }
 function after() {}

@@ -43,7 +43,7 @@ function testPanel() {
   if (!t) return `<div class="panel" id="test-panel"><div class="hd"><h2>Test user</h2></div><div class="bd stack" style="gap:14px">${note}
     <div class="row" style="align-items:flex-end"><label class="f" style="flex:1;min-width:240px;max-width:360px">Google account it signs in with<input id="tu-email" type="email" placeholder="a Google address you control"></label>${lv}<button data-act="tu-create">Create test user</button></div></div></div>`;
   const dirty = tu.level !== t.access_level || tu.projects.size !== db.testProjects.length || db.testProjects.some(id => !tu.projects.has(id));
-  return `<div class="panel" id="test-panel"><div class="hd"><h2>Test user</h2><span class="note">${esc(t.email || '')}</span><button class="sm" data-act="tu-remove">Remove</button></div><div class="bd stack" style="gap:14px">${note}
+  return `<div class="panel" id="test-panel"><div class="hd"><h2>Test user</h2><span class="note keep">${esc(t.email || '')}</span><button class="sm" data-act="tu-remove">Remove</button></div><div class="bd stack" style="gap:14px">${note}
     ${lv}
     <div><span class="note">Projects it is on. A coordinator or owner sees only these; what it sees inside them depends on the level above.</span>
       <div class="row" style="gap:6px;margin-top:8px">${ps.map(p => `<button class="sm" data-act="tu-proj" data-v="${p.id}" aria-pressed="${tu.projects.has(p.id)}">${esc((p.code ? p.code + ' ' : '') + p.name)}</button>`).join('') || '<span class="mut">No open projects.</span>'}</div></div>
@@ -265,7 +265,7 @@ function viewTeam() {
   <p class="note" style="margin:0">Under the hours is the share of time kept for projects, and under the yearly cost is the cost per hour. Click a person for their email, dates and cost history.</p>
   ${edit}
   ${teamsPanel()}
-  ${gone.length ? `<div class="panel" id="inactive-staff"><div class="hd"><h2>Inactive staff</h2><span class="note">${gone.length} ${gone.length === 1 ? 'person' : 'people'} who left</span><button class="sm" data-act="team-gone" aria-expanded="${!!ui.gone}">${ui.gone ? 'Hide' : 'Show'}</button></div>
+  ${gone.length ? `<div class="panel" id="inactive-staff"><div class="hd"><h2>Inactive staff</h2><span class="note keep">${gone.length} ${gone.length === 1 ? 'person' : 'people'} who left</span><button class="sm" data-act="team-gone" aria-expanded="${!!ui.gone}">${ui.gone ? 'Hide' : 'Show'}</button></div>
     ${ui.gone ? `<div class="scroll"><table class="team"><thead><tr><th>Person</th><th>Role</th><th>Left on</th><th>Started</th><th class="n">Hours / week</th></tr></thead>
     <tbody>${gone.map(x => `<tr class="click" data-act="person" data-v="${x.id}" tabindex="0"><td class="name"><b>${esc(x.name)}</b><small>${esc(x.kind || '')}</small></td>
       <td class="wrapc">${R(x.role_id) ? esc(R(x.role_id).name) : '<span class="mut">No role</span>'}</td><td>${dlabel(x.end_date)}</td><td>${x.start_date ? dlabel(x.start_date) : '<span class="mut">–</span>'}</td><td class="n">${+x.weekly_hours} h</td></tr>`).join('')}</tbody></table></div>

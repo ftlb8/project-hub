@@ -181,7 +181,7 @@ function viewHome() {
   const M = seesMoney(), list = q.projects.filter(p => p.stage === 'quote' && mine(p));
   return `<div class="row spread"><div><h1>Quotes</h1><p class="sub">Start a new quote, or pick up one that is still open. Nothing is saved until you choose Save, and you can cancel at any time.</p></div>
     <div class="row" style="gap:6px"><button data-act="q-new" data-t="internal">Plan an internal project</button><button class="primary" data-act="q-new">Start a new quote</button></div></div>
-  <div class="panel"><div class="hd"><h2>Open quotes</h2><span class="note">Still open, so the quote and the price can be revised</span></div><div class="scroll"><table>
+  <div class="panel ${list.length ? 'warn' : ''}"><div class="hd"><h2>Open quotes</h2><span class="cnt">${list.length}</span></div><div class="scroll"><table>
     <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
     ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
       return `<tr><td class="name"><button class="linkb qname" data-act="q-edit" data-v="${p.id}"><b>${esc(p.name)}</b></button><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>

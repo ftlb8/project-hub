@@ -302,7 +302,7 @@ function viewProject(id) {
   ${tab === 'overview' ? `${decide}<div class="stats">${stats}</div>${charts(p, s, m, int)}${contract}`
   : tab === 'money' ? `${margin}${payments}`
   : tab === 'delivery' ? (delivery || '<div class="panel"><div class="bd"><p class="sub" style="margin:0">Nothing here yet. Deliverables, hours worked and recorded costs appear once the project has them.</p></div></div>')
-  : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table>
+  : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table class="tcl">
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
     <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
   <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time logs'}</span></div><div class="scroll"><table>

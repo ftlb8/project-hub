@@ -103,7 +103,7 @@ function viewStrip() {
     <div class="stat ${late ? 'act' : ''}"><span>${late ? 'Needs logging' : 'Periods to log'}</span><b>${un.length}</b><small>${late ? late + ' late' : un.length ? 'none late' : 'all caught up'}</small></div>
     <div class="stat"><span>Hours logged, last 6 periods</span><b>${fmt(sum(last6, l => hoursOf(l.period_start)))} h</b><small>${last6.length} logged ${last6.length === 1 ? 'period' : 'periods'}</small></div></div>`;
   if (!un.length) return stats;
-  return stats + `<div class="panel"><div class="hd"><h2>Periods to log</h2></div><div class="scroll"><table><tbody>${un.map(p => `<tr><td>${plabel(p)}</td>
+  return stats + `<div class="panel ${late ? 'bad' : ''}"><div class="hd"><h2>Periods to log</h2><span class="cnt">${un.length}</span></div><div class="scroll"><table><tbody>${un.map(p => `<tr><td>${plabel(p)}</td>
     <td>${isLate(p) ? '<span class="pill risk">Late</span>' : `<span class="pill">Due by ${dlabel(dueBy(p))}</span>`}</td>
     <td class="n"><button class="sm" data-act="t-log" data-v="${p}">Log this period</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
@@ -126,7 +126,7 @@ function viewLog() {
     <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-t-in="${x.key}" value="${esc(S.vals[x.key] ?? '')}" aria-label="${esc(x.name)}, ${S.unit === 'percent' ? 'percent' : 'hours'}" style="width:90px"></td>
     <td class="n mut" data-t-h="${x.key}">= ${fmt(c.h[x.key] || 0)} h</td>
     <td class="n mut t-last">${prevVals[x.key] != null ? unitText(prev.unit, prevVals[x.key]) : NARROW}</td></tr>`).join('')).join('');
-  return `<div class="panel" id="t-log"><div class="hd"><h2>Log time</h2><span class="note">${log ? 'Saved ' + dlabel(log.updated_at.slice(0, 10)) : 'Not logged yet'}</span></div>
+  return `<div class="panel" id="t-log"><div class="hd"><h2>Log time</h2><span class="note keep">${log ? 'Saved ' + dlabel(log.updated_at.slice(0, 10)) : 'Not logged yet'}</span></div>
     <div class="bd stack" style="gap:14px">
       <div class="t-ctl"><label class="f">Period<select id="t-period" data-t-per>${opts}</select></label>
         <div class="f"><span id="t-unit-l">Log in</span><div class="seg" role="group" aria-labelledby="t-unit-l"><button data-act="t-unit" data-v="percent" aria-pressed="${S.unit === 'percent'}">Percentages</button><button data-act="t-unit" data-v="hours" aria-pressed="${S.unit === 'hours'}">Hours</button></div></div>
@@ -147,7 +147,7 @@ function viewHistory() {
   const dash = !per.length ? '<div class="bd"><p class="sub">Nothing logged yet. Once you save a period it shows up here.</p></div>' : `<div class="bd stack" style="gap:14px">
     ${per.map(x => `<div class="t-brow"><span class="note">${plabel(x.p)}</span><div class="t-bar">${order.filter(k => x.m[k] > 0).map(k => `<i class="t-seg" style="width:${x.m[k] / x.total * 100}%;background:${color(k)}" title="${esc(nameOf(k))}: ${fmt(x.m[k])} h"></i>`).join('')}</div><span class="note">${fmt(x.total)} h</span></div>`).join('')}
     <div class="legend">${order.map(k => `<span><i style="background:${color(k)}"></i>${esc(nameOf(k))}</span>`).join('')}</div></div>
-    <div class="scroll"><table><thead><tr><th>Totals</th><th class="n">Hours</th><th class="n">Share</th></tr></thead><tbody>${order.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${fmt(all[k])} h</td><td class="n">${grand ? Math.round(all[k] / grand * 100) : 0}%</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="scroll"><table class="tcl"><thead><tr><th>Totals</th><th class="n">Hours</th><th class="n">Share</th></tr></thead><tbody>${order.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${fmt(all[k])} h</td><td class="n">${grand ? Math.round(all[k] / grand * 100) : 0}%</td></tr>`).join('')}</tbody></table></div>`;
   const past = !logs.length ? '<div class="bd"><p class="sub">No periods logged yet.</p></div>' : `<div class="scroll"><table><thead><tr><th>Period</th><th>Unit</th><th class="n">Hours</th><th>Last saved</th><th></th></tr></thead><tbody>
     ${logs.map(l => `<tr><td>${plabel(l.period_start)}</td><td>${l.unit === 'percent' ? 'Percentages' : 'Hours'}</td><td class="n">${fmt(hoursOf(l.period_start))} h of ${fmt(l.expected_hours != null ? l.expected_hours : expected(l.period_start))} h</td><td>${dlabel((l.updated_at || '').slice(0, 10))}</td>
       <td class="n"><button class="sm" data-act="t-edit" data-v="${l.period_start}">Edit</button></td></tr>`).join('')}</tbody></table></div>`;

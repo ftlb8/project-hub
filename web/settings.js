@@ -20,7 +20,7 @@ function remindersPanel() {
   const on = !!H.settings.time_reminders_on, test = typeof H.settings.time_reminders_test_email === 'string' ? H.settings.time_reminders_test_email : '', every = +H.settings.time_remind_every_days || 3;
   const probs = lastRun && Array.isArray(lastRun.problems) ? lastRun.problems : [];
   const state = test ? 'Trial: only ' + esc(test) + ' gets reminders' : on ? 'On for everyone' : 'Off';
-  return `<div class="panel"><div class="hd"><h2>Slack reminders</h2><span class="note">${state}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
+  return `<div class="panel"><div class="hd"><h2>Slack reminders</h2><span class="note keep">${state}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
     <label class="f">Reminders<select data-rem="time_reminders_on"><option value="false" ${on ? '' : 'selected'}>Off</option><option value="true" ${on ? 'selected' : ''}>On for everyone</option></select></label>
     <label class="f wide">Try on one person first (their email)<input type="email" data-rem="time_reminders_test_email" value="${esc(test)}" placeholder="name@metaculus.com"></label>
     <label class="f">Repeat a late reminder every (days)<input type="number" min="1" step="1" data-rem="time_remind_every_days" value="${every}"></label></div>
