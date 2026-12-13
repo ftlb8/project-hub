@@ -404,3 +404,4 @@ th,td{white-space:normal}
 td.n,th.n,td .pill,td button{white-space:nowrap}
 table.gantt th,table.gantt td,table.hrs th,table.hrs td,table.stick th.per,td.cap,td.hc{white-space:nowrap}
 .cap{min-width:58px}
+td.cap,table.stick th.per{padding-inline:8px}
