@@ -99,9 +99,15 @@ function totalHtml(c) {
   if (Math.abs(c.tv - 100) < 0.01) return 'Total <span class="pill ok">100%</span>';
   return `<span class="neg">Total ${fmt(c.tv)}% · ${c.tv < 100 ? fmt(100 - c.tv) + '% left' : fmt(c.tv - 100) + '% over'}</span>`;
 }
+// a group's subtotals in the correction form: what was entered and the hours it makes
+function grpSums(keys, c) {
+  const v = keys.reduce((a, k) => a + Math.max(0, parseFloat(S.ed.vals[k]) || 0), 0), h = keys.reduce((a, k) => a + (c.h[k] || 0), 0);
+  return [S.ed.unit === 'percent' ? fmt(v) + '%' : fmt(v) + ' h', fmt(h) + ' h'];
+}
 function refresh() {
   if (!S.ed || !document.getElementById || !document.getElementById('tt-total')) return; const c = calc();
   document.getElementById('tt-total').innerHTML = totalHtml(c);
+  if (document.querySelectorAll) document.querySelectorAll('[data-tt-gk]').forEach(el => { const [v, h] = grpSums(el.dataset.ttGk.split('|'), c); el.children[1].textContent = v; el.children[2].textContent = h; });
   if (document.querySelectorAll) document.querySelectorAll('[data-tt-h]').forEach(el => { el.textContent = '= ' + fmt(c.h[el.dataset.ttH] || 0) + ' h'; });
 }
 
@@ -130,23 +136,24 @@ function detailReadOnly(r, p) {
   if (!r.log) return '<p class="note" style="margin:0">Nothing logged for this period.</p>';
   const unit = r.log.unit;
   const body = ORDER.map(g => [g, ents.filter(e => groupOf(keyOf(e)) === g).sort((a, b) => nameOf(keyOf(a)).localeCompare(nameOf(keyOf(b))))]).filter(g => g[1].length)
-    .map(([g, list]) => `<tr class="grp"><td colspan="4">${g}</td></tr>` + list.map(e => `<tr><td>${esc(nameOf(keyOf(e)))}</td>
+    .map(([g, list]) => `<tr class="grp"><td>${g}</td><td class="n">${unitText(unit, sum(list, e => +e.value || 0))}</td><td class="n">${fmt(sum(list, e => +e.hours || 0))} h</td><td></td></tr>` + list.map(e => `<tr><td>${esc(nameOf(keyOf(e)))}</td>
       <td class="n">${+e.value > 0 ? unitText(unit, e.value) : NARROW}</td><td class="n">${+e.value > 0 ? fmt(e.hours) + ' h' : NARROW}</td><td class="mut">${esc(noteOf(e, unit))}</td></tr>`).join('')).join('');
-  return `<div class="scroll"><table><thead><tr><th>Project or category</th><th class="n">${unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">In hours</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="4" class="mut">No lines.</td></tr>'}</tbody></table></div>`;
+  return `<div class="scroll"><table class="tc3"><thead><tr><th>Project or category</th><th class="n">${unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">In hours</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="4" class="mut">No lines.</td></tr>'}</tbody></table></div>`;
 }
 function detailEditor(r, p) {
   const ed = S.ed, c = calc(), ents = entriesOf(r.x.id, p), byKey = Object.fromEntries(ents.map(e => [keyOf(e), e]));
   const used = new Set(ents.map(keyOf)); for (const [k, v] of Object.entries(ed.vals)) if (v !== '') used.add(k);
   const unitUi = ed.hasLog ? `<span class="note">Logged in ${ed.unit === 'percent' ? 'percentages' : 'hours'}. The unit cannot change.</span>`
     : `<div class="t-ctl"><div class="f"><span id="tt-unit-l">Log in</span><div class="seg" role="group" aria-labelledby="tt-unit-l"><button data-act="tt-unit" data-v="percent" aria-pressed="${ed.unit === 'percent'}">Percentages</button><button data-act="tt-unit" data-v="hours" aria-pressed="${ed.unit === 'hours'}">Hours</button></div></div></div>`;
-  const rows = editTargets(used).map(([g, items]) => `<tr class="grp"><td colspan="4">${g}</td></tr>` + items.map(x => {
+  const rows = editTargets(used).map(([g, items]) => { const ks = items.map(x => x.key), [gv, gh] = grpSums(ks, c);
+    return `<tr class="grp" data-tt-gk="${esc(ks.join('|'))}"><td>${g}</td><td class="n">${gv}</td><td class="n">${gh}</td><td></td></tr>` + items.map(x => {
     const e = byKey[x.key];
     return `<tr><td class="name"><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</td>
       <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-tt-in="${x.key}" value="${esc(ed.vals[x.key] ?? '')}" aria-label="${esc(x.name)}, ${ed.unit === 'percent' ? 'percent' : 'hours'}" style="width:90px"></td>
       <td class="n mut" data-tt-h="${x.key}">= ${fmt(c.h[x.key] || 0)} h</td><td class="mut">${e ? esc(noteOf(e, ed.hasLog ? ed.unit : 'percent')) : ''}</td></tr>`;
-  }).join('')).join('');
+  }).join(''); }).join('');
   return `<div class="stack" style="gap:12px">${unitUi}
-    <div class="scroll"><table><thead><tr><th>Project or category</th><th class="n">${ed.unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">In hours</th><th></th></tr></thead>
+    <div class="scroll"><table class="tc3"><thead><tr><th>Project or category</th><th class="n">${ed.unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">In hours</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="4" class="mut">There is nothing to log time against yet.</td></tr>'}<tr class="total"><td colspan="4" id="tt-total">${totalHtml(c)}</td></tr></tbody></table></div>
     <div class="row"><button class="primary" data-act="tt-save">Save correction</button><button data-act="tt-cancel">Cancel</button></div></div>`;
 }
@@ -167,10 +174,11 @@ function viewWent(p) {
   const keys = Object.keys(by), total = sum(keys, k => by[k].hours), people = new Set(keys.flatMap(k => [...by[k].people]));
   const share = h => total ? Math.round(h / total * 100) + '%' : '0%';
   const rows = ORDER.map(g => [g, keys.filter(k => groupOf(k) === g).sort((a, b) => by[b].hours - by[a].hours)]).filter(g => g[1].length)
-    .map(([g, list]) => `<tr class="grp"><td colspan="4">${g}</td></tr>` + list.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${by[k].people.size}</td><td class="n">${fmt(by[k].hours)} h</td><td class="n">${share(by[k].hours)}</td></tr>`).join('')).join('');
+    .map(([g, list]) => { const gh = sum(list, k => by[k].hours), gp = new Set(list.flatMap(k => [...by[k].people])).size;
+      return `<tr class="grp"><td>${g}</td><td class="n">${gp}</td><td class="n">${fmt(gh)} h</td><td class="n">${share(gh)}</td></tr>` + list.map(k => `<tr><td>${esc(nameOf(k))}</td><td class="n">${by[k].people.size}</td><td class="n">${fmt(by[k].hours)} h</td><td class="n">${share(by[k].hours)}</td></tr>`).join(''); }).join('');
   const gen = sum(keys.filter(k => groupOf(k) === 'General work' || groupOf(k) === 'Time off'), k => by[k].hours);
   const inner = !keys.length ? '<div class="bd"><p class="sub">Nothing logged for this period yet.</p></div>'
-    : `<div class="scroll"><table><thead><tr><th>Project or category</th><th class="n">People</th><th class="n">Hours</th><th class="n">Share of logged hours</th></tr></thead><tbody>${rows}
+    : `<div class="scroll"><table class="tc3"><thead><tr><th>Project or category</th><th class="n">People</th><th class="n">Hours</th><th class="n">Share of logged hours</th></tr></thead><tbody>${rows}
       <tr class="total"><td>Total</td><td class="n">${people.size}</td><td class="n">${fmt(total)} h</td><td class="n">100%</td></tr></tbody></table></div>
       <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">General work and time off: ${share(gen)} of logged hours</p></div>`;
   return `<div class="panel"><div class="hd"><h2>Where the time went</h2><span class="note keep">${plabel(p)}</span></div>${inner}</div>`;

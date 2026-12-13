@@ -78,9 +78,16 @@ function totalHtml(c) {
   if (Math.abs(c.tv - 100) < 0.01) return 'Total <span class="pill ok">100%</span>';
   return `<span class="neg">Total ${fmt(c.tv)}% · ${c.tv < 100 ? fmt(100 - c.tv) + '% left' : fmt(c.tv - 100) + '% over'}</span>`;
 }
+// a group's subtotals: what was entered (percent or hours) and the hours it makes
+function grpSums(items, c) {
+  const v = items.reduce((a, x) => a + Math.max(0, parseFloat(S.vals[x.key]) || 0), 0), h = items.reduce((a, x) => a + (c.h[x.key] || 0), 0);
+  return [S.unit === 'percent' ? fmt(v) + '%' : fmt(v) + ' h', S.unit === 'percent' ? fmt(h) + ' h' : ''];
+}
+function grpCells(items, c, i) { const [v, h] = grpSums(items, c); return `<td class="n" data-t-gv="${i}">${v}</td><td class="n" data-t-gh="${i}">${h}</td>`; }
 function refresh() {
   if (!S.period || !$('#t-total')) return; const c = calc();
   $('#t-total').innerHTML = totalHtml(c);
+  if (document.querySelectorAll) groups().forEach(([, items], i) => { const [v, h] = grpSums(items, c), a = $(`[data-t-gv="${i}"]`), b = $(`[data-t-gh="${i}"]`); if (a) a.textContent = v; if (b) b.textContent = h; });
   if (document.querySelectorAll) document.querySelectorAll('[data-t-h]').forEach(el => { el.textContent = '= ' + fmt(c.h[el.dataset.tH] || 0) + ' h'; });
 }
 
@@ -121,7 +128,7 @@ function viewLog() {
   let ask = '';
   if (S.confirm && S.confirm.kind === 'unit') ask = `<div class="notice"><span>Clear the values and switch to ${S.confirm.to === 'hours' ? 'hours' : 'percentages'}?</span><button class="sm" data-act="t-unit-yes">Switch</button><button class="sm" data-act="t-unit-no">Keep</button></div>`;
   else if (S.confirm && S.confirm.kind === 'period') ask = `<div class="notice"><span>You have unsaved values for this period.</span><button class="sm" data-act="t-per-yes">Discard and switch</button><button class="sm" data-act="t-per-no">Stay</button></div>`;
-  const rows = groups().map(([title, items]) => `<tr class="grp"><td colspan="4">${title}</td></tr>` + items.map(x => `<tr>
+  const rows = groups().map(([title, items], gi) => `<tr class="grp"><td>${title}</td>${grpCells(items, c, gi)}<td class="t-last"></td></tr>` + items.map(x => `<tr>
     <td class="name"><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</td>
     <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-t-in="${x.key}" value="${esc(S.vals[x.key] ?? '')}" aria-label="${esc(x.name)}, ${S.unit === 'percent' ? 'percent' : 'hours'}" style="width:90px"></td>
     <td class="n mut" data-t-h="${x.key}">= ${fmt(c.h[x.key] || 0)} h</td>
@@ -132,7 +139,7 @@ function viewLog() {
         <div class="f"><span id="t-unit-l">Log in</span><div class="seg" role="group" aria-labelledby="t-unit-l"><button data-act="t-unit" data-v="percent" aria-pressed="${S.unit === 'percent'}">Percentages</button><button data-act="t-unit" data-v="hours" aria-pressed="${S.unit === 'hours'}">Hours</button></div></div>
         <div class="t-exp"><b>${fmt(c.exp)} h</b>expected this period · ${weekdays(p)} working days at ${fmt(H.me.weekly_hours)} h a week</div></div>
       ${ask}
-      <div class="scroll"><table><thead><tr><th>Project or category</th><th class="n">${S.unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">${S.unit === 'percent' ? 'In hours' : ''}</th><th class="n t-last">Last period</th></tr></thead>
+      <div class="scroll"><table class="${S.unit === 'percent' ? 'tc3' : 'tc2'}"><thead><tr><th>Project or category</th><th class="n">${S.unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">${S.unit === 'percent' ? 'In hours' : ''}</th><th class="n t-last">Last period</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4" class="mut">There is nothing to log time against yet.</td></tr>'}<tr class="total"><td colspan="4" id="t-total">${totalHtml(c)}</td></tr></tbody></table></div>
       <div class="row"><button class="primary" data-act="t-save">Save time</button><button data-act="t-copy">Copy last period</button><button class="ghost" data-act="t-clear">Clear</button>${unlogged().length ? '' : '<button class="ghost" data-act="t-close">Close</button>'}</div>
     </div></div>`;

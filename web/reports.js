@@ -120,16 +120,17 @@ function stats(m) {
 function tableProject(m) {
   const { groups, colTotals } = byProject(m), cols = m.list.length + 3;
   const head = `<tr><th>Project or category</th>${m.list.map(p => pe().phead ? pe().phead(p) : `<th class="n">${plabel(p)}</th>`).join('')}<th class="n">Total</th><th class="n">Share</th></tr>`;
-  const body = groups.map(([g, rows]) => `<tr class="grp"><td colspan="${cols}">${g}</td></tr>` + rows.map(t => `<tr><td>${esc(t.name)}</td>${m.list.map(p => `<td class="n">${hrs(t.per[p])}</td>`).join('')}<td class="n"><b>${fmt(t.total)}</b></td><td class="n">${percent(t.total / m.total)}</td></tr>`).join('')).join('');
+  const body = groups.map(([g, rows]) => { const gt = sum(rows, t => t.total);
+    return `<tr class="grp"><td>${g}</td>${m.list.map(p => `<td class="n">${hrs(sum(rows, t => t.per[p] || 0))}</td>`).join('')}<td class="n">${fmt(gt)}</td><td class="n">${percent(gt / m.total)}</td></tr>` + rows.map(t => `<tr><td>${esc(t.name)}</td>${m.list.map(p => `<td class="n">${hrs(t.per[p])}</td>`).join('')}<td class="n"><b>${fmt(t.total)}</b></td><td class="n">${percent(t.total / m.total)}</td></tr>`).join(''); }).join('');
   const foot = `<tr class="total"><td>Total</td>${m.list.map(p => `<td class="n">${hrs(colTotals[p])}</td>`).join('')}<td class="n">${fmt(m.total)}</td><td class="n">100%</td></tr>`;
-  return `<table class="stick"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
+  return `<table class="stick tc${m.list.length + 2}"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
 }
 function tablePerson(m) {
   const rows = byPerson(m), n = m.list.length, g = (t, k) => t.g[k] || 0;
   const head = '<tr><th>Person</th><th class="n">Client projects</th><th class="n">Internal projects</th><th class="n">General work</th><th class="n">Time off</th><th class="n">Total</th><th class="n">On client projects</th><th class="n">Periods logged</th></tr>';
   const body = rows.map(t => `<tr><td>${esc(t.name)}</td>${ORDER.map(k => `<td class="n">${hrs(g(t, k))}</td>`).join('')}<td class="n"><b>${fmt(t.total)}</b></td><td class="n">${percent(clientShare(g(t, 'Client projects'), t.total - g(t, 'Time off')))}</td><td class="n">${t.logged.size} of ${t.expected}</td></tr>`).join('');
   const foot = `<tr class="total"><td>Total</td>${ORDER.map(k => `<td class="n">${hrs(sum(rows, t => g(t, k)))}</td>`).join('')}<td class="n">${fmt(m.total)}</td><td class="n">${percent(clientShare(m.client, m.worked))}</td><td class="n">${m.logs.length} ${m.logs.length === 1 ? 'log' : 'logs'}</td></tr>`;
-  return `<table class="stick"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
+  return `<table class="stick tc6"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
 }
 function view() {
   const head = '<div><h1>Reports</h1><p class="sub">Logged time across half-months. Estimates are not included.</p></div>';

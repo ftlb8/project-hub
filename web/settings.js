@@ -38,7 +38,7 @@ function measuredPanel() {
   if (!+measured.logs) return head + '<div class="bd"><p class="note" style="margin:0">No time has been logged yet. Once people log their half-months, this shows how much staff cost goes to work that is not on a project.</p></div></div>';
   const tot = KINDS.reduce((a, [k]) => a + c(k), 0), totH = KINDS.reduce((a, [k]) => a + hh(k), 0), proj = c('client') + c('internal'), non = c('general') + c('time_off');
   const rate = proj > 0 ? non / proj : null, set = +H.settings.overhead_staff_pct || 0, p1 = v => H.pct(v);
-  return head + `<div class="scroll"><table><thead><tr><th>Kind of work</th><th class="n">Hours</th><th class="n">Staff cost</th><th class="n">Share of cost</th></tr></thead><tbody>
+  return head + `<div class="scroll"><table class="tc3"><thead><tr><th>Kind of work</th><th class="n">Hours</th><th class="n">Staff cost</th><th class="n">Share of cost</th></tr></thead><tbody>
     ${KINDS.map(([k, l]) => `<tr><td>${l}</td><td class="n">${hh(k) ? h1(hh(k)) : '–'}</td><td class="n">${c(k) ? H.money(c(k)) : '–'}</td><td class="n">${tot && c(k) ? p1(c(k) / tot) : '–'}</td></tr>`).join('')}
     <tr class="total"><td>Total logged</td><td class="n">${h1(totH)}</td><td class="n">${H.money(tot)}</td><td class="n">${tot ? '100%' : '–'}</td></tr></tbody></table></div>
     <div class="bd" style="border-top:1px solid var(--line)"><dl class="kv">
