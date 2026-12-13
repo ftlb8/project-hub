@@ -417,6 +417,8 @@ const testMine = id => !!me && (db.tproj || []).some(x => x.person_id === me.id 
 // Money fields: typed as plain text, shown as currency ($12,500) once you leave the field. num() reads them back, with or without the formatting.
 const num = v => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
 const mval = v => v === '' || v == null || isNaN(+v) ? '' : '$' + (+v).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(+v) ? 0 : 2, maximumFractionDigits: 2 });
+// a money field shows plain digits while it is being typed in, and currency once you leave it
+document.addEventListener('focusin', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && !t.disabled && t.value.trim() !== '') { const n = num(t.value); t.value = n ? String(n) : ''; t.select(); } });
 document.addEventListener('focusout', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && t.value.trim() !== '') t.value = mval(Math.max(0, num(t.value))); });
 const Hub = window.Hub = { num, mval, testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, timeOnly, render,
   get me() { return me; }, pages: {}, guard: null, data: null,

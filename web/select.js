@@ -35,7 +35,7 @@ function open(s) {
     if (c.tagName === 'OPTGROUP') add('grp', c.label);
     for (const o of c.tagName === 'OPTGROUP' ? c.children : [c]) {
       if (o.tagName !== 'OPTION' || o.hidden) continue;
-      const d = add((o.selected ? 'on ' : '') + (o.disabled ? 'dis' : ''), o.textContent.trim() || ' ');
+      const d = add((o.selected ? 'on ' : '') + (o.disabled ? 'dis ' : '') + (c.tagName === 'OPTGROUP' ? 'in' : ''), o.textContent.trim() || ' ');
       d.setAttribute('role', 'option'); d.dataset.i = items.length; items.push({ el: d, opt: o });
     }
   }

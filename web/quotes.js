@@ -172,7 +172,7 @@ const payloadOf = d => ({ mode: d.mode, project_id: d.project_id, name: d.name, 
   owner_id: d.owner, coordinators: d.coord, start_date: d.start, end_date: d.end, description: d.desc, follow_on_of: d.followOn,
   indirect_pct: String(d.indirect), adjustment_pct: String(d.adj), target_price: d.target === '' || d.target == null ? '' : String(d.target), note: d.reason,
   staff: d.staffing.map(l => ({ person_id: l.person_id || '', role_id: l.role_id || '', hours: +l.hours || 0, note: l.note || '', manual: !!l.dist, ...(l.dist ? { periods: l.dist } : {}) })),
-  pro: d.pro.map(x => ({ label: x.label, forecasters: +x.n || 0, hours_each: +x.hours || 0, rate: +x.rate || 0, note: x.note || '' })),
+  pro: d.pro.map(x => ({ label: (x.label || '').trim() || 'Pro forecasters', forecasters: +x.n || 0, hours_each: +x.hours || 0, rate: +x.rate || 0, note: x.note || '' })),
   costs: d.expenses.map(e => ({ category: e.cat, label: e.label, amount: +e.amount || 0, treatment: e.type, note: e.note || '' })),
   payments: d.payments.map(x => ({ label: x.label, service_amount: +x.service || 0, pass_amount: +x.pass || 0, due_date: x.due || '' })) });
 
@@ -241,9 +241,9 @@ function viewBuilder() {
       <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Enter the total hours for each person or role here. They spread evenly across the project dates, and you can change the spread in Hours by half-month at the bottom of the page.</p></div></div>
     <div class="panel" id="qs-pro"><div class="hd"><h2>Pro forecasters</h2><button data-act="addpro">Add line</button></div><div class="bd">
       ${d.pro.length ? '<div class="line pro hdr"><span>Description</span><span>Forecasters</span><span>Hours each</span><span>Rate $/h</span><span class="amt">Cost</span><span></span></div>' : ''}
-      ${d.pro.map((x, i) => `<div class="line pro"><label class="f"><span class="ml">Description</span><input id="b-fl-${i}" data-f="${i}" data-k="label" value="${esc(x.label)}"></label>
-        <label class="f"><span class="ml">Forecasters</span><input id="b-fn-${i}" type="number" min="0" step="1" data-f="${i}" data-k="n" value="${x.n}"></label><label class="f"><span class="ml">Hours each</span><input id="b-fh-${i}" type="number" min="0" step="5" data-f="${i}" data-k="hours" value="${x.hours}"></label>
-        <label class="f"><span class="ml">Rate $/h</span><input id="b-fr-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-f="${i}" data-k="rate" value="${H.mval(x.rate)}"></label><span class="amt" id="b-fa-${i}"></span><button class="ghost" data-act="delpro" data-v="${i}" aria-label="Remove line">✕</button></div>
+      ${d.pro.map((x, i) => `<div class="line pro"><label class="f"><span class="ml">Description</span><input id="b-fl-${i}" data-f="${i}" data-k="label" value="${esc(x.label)}" placeholder="e.g. Pro forecasters" autocomplete="off"></label>
+        <label class="f"><span class="ml">Forecasters</span><input id="b-fn-${i}" type="number" min="0" step="1" data-f="${i}" data-k="n" value="${x.n}" placeholder="0" autocomplete="off"></label><label class="f"><span class="ml">Hours each</span><input id="b-fh-${i}" type="number" min="0" step="5" data-f="${i}" data-k="hours" value="${x.hours}" placeholder="0" autocomplete="off"></label>
+        <label class="f"><span class="ml">Rate $/h</span><input id="b-fr-${i}" type="text" inputmode="decimal" data-money autocomplete="off" data-f="${i}" data-k="rate" value="${H.mval(x.rate)}" placeholder="$0"></label><span class="amt" id="b-fa-${i}"></span><button class="ghost" data-act="delpro" data-v="${i}" aria-label="Remove line">✕</button></div>
         <div class="lnote"><input id="b-fo-${i}" data-f="${i}" data-k="note" value="${esc(x.note || '')}" placeholder="Notes: what these forecasters will do" aria-label="Notes"></div>`).join('') || '<p class="note">No pro forecasters on this project.</p>'}
       <p class="note">For a single block of hours, use 1 forecaster.</p></div></div>
     <div class="panel" id="qs-costs"><div class="hd"><h2>Other costs</h2><button data-act="addexp">Add cost</button></div><div class="bd">
@@ -280,7 +280,7 @@ function viewBuilder() {
     ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="text" inputmode="decimal" data-money autocomplete="off" data-k="target" value="${H.mval(locked ? d.contracted : d.target)}" ${locked ? 'disabled' : ''}></label>`}
     <dl class="kv" id="b-mar"></dl>
     ${m === 'correct' ? `<label class="f">Reason for the correction<input id="b-reason" data-k="reason" value="${esc(d.reason)}" placeholder="e.g. Travel cost was left out"></label>` : ''}
-    <div class="row"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: S ? 'Save scenario' : 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
+    <div class="row savebar"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: S ? 'Save scenario' : 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
   </div></div>`;
 }
 
@@ -405,9 +405,9 @@ document.addEventListener('click', async e => {
   else if (a === 'outmove' || a === 'outdrop') { const l = d.staffing[+v], per = periods(d); if (!per.length) return;
     for (const k of Object.keys(l.dist)) if (!per.includes(k)) { if (a === 'outmove') { const to = k < per[0] ? per[0] : per[per.length - 1]; l.dist[to] = (+l.dist[to] || 0) + (+l.dist[k] || 0); } delete l.dist[k]; }
     l.hours = sum(Object.values(l.dist), x => +x || 0); refresh(); }
-  else if (a === 'addpro') { d.pro.push({ label: 'Pro forecasters', n: 1, hours: 20, rate: 60, note: '' }); H.render(); }
+  else if (a === 'addpro') { d.pro.push({ label: '', n: '', hours: '', rate: '', note: '' }); H.render(); }
   else if (a === 'delpro') { d.pro.splice(+v, 1); H.render(); }
-  else if (a === 'addexp') { d.expenses.push({ cat: 'other', label: '', amount: 0, type: 'markup', note: '' }); H.render(); }
+  else if (a === 'addexp') { d.expenses.push({ cat: 'other', label: '', amount: '', type: 'markup', note: '' }); H.render(); }
   else if (a === 'delexp') { d.expenses.splice(+v, 1); H.render(); }
   else if (a === 'addpay') { d.payments.push({ label: '', service: 0, pass: 0, due: d.end || '' }); H.render(); }
   else if (a === 'delpay') { d.payments.splice(+v, 1); H.render(); }
