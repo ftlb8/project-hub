@@ -44,13 +44,13 @@ me = ann; logs = []; entries = [];
 let html = await put();
 check('admin, nothing logged: clean html', !bad(html));
 check('admin: own late time log is not repeated outside the Time panel', !/Your time log for/.test(html) && /pill risk">Late, was due/.test(html));
-check('admin: Late panel lists people late with time logs', /<div class="panel" id="h-late"><div class="hd"><h2>Late<\/h2>/.test(html) && /<a class="lnk" href="#teamtime">5 people are late with time logs</.test(html));
+check('admin: Late panel lists people late with time logs', /<div class="panel[^"]*" id="h-late"><div class="hd"><h2>Late<\/h2>/.test(html) && /<a class="lnk" href="#teamtime">5 people are late with time logs</.test(html));
 check('admin: no open-quotes line (it lives on Quotes)', !/awaiting a decision/.test(html));
 check('admin: Ann owns no unhealthy project, so no attention line', !/need attention|needs attention/.test(html));
 check('admin: heading and sub line', /<h1>Hello, Ann<\/h1><p class="sub">Nov 28, 2026 · Nov 16–30, 2026</.test(html));
 check('admin: no Needs you block and no colour block', !/Needs you|kblock/.test(html));
 check('admin: exactly one primary button', count(html, /class="primary[ "]/g) === 1);
-check('admin: Coming up then Late are the first row', /<div class="h-cols">\s*<div class="panel" id="h-coming">/.test(html) && html.indexOf('id="h-coming"') < html.indexOf('id="h-late"') && html.indexOf('id="h-late"') < html.indexOf('<h2>Time</h2>'));
+check('admin: Coming up then Late are the first row', /<div class="h-cols">\s*<div class="panel[^"]*" id="h-coming">/.test(html) && html.indexOf('id="h-coming"') < html.indexOf('id="h-late"') && html.indexOf('id="h-late"') < html.indexOf('<h2>Time</h2>'));
 
 // more than 3 late periods (Oct 16, Nov 1, Nov 16, Dec 1): "and N more"
 today = '2026-12-30'; me = ann; html = await put();
@@ -109,7 +109,7 @@ check('"See my projects" link goes to #projects and is marked for the Mine filte
 check('summary has no table, no project names', !/Alpha|Zulu|Gamma/.test(pg.home.view().split('Where my time went')[0].split('<h2>My projects</h2>')[1]));
 
 // Where my time went
-const went = h => (h.match(/<div class="panel" id="h-went">.*?(?=<div class="panel"><div class="hd"><h2>Shortcuts)/s) || [''])[0];
+const went = h => (h.match(/<div class="panel" id="h-went">.*?(?=<div class="panel[^"]*"><div class="hd"><h2>Shortcuts)/s) || [''])[0];
 const E = (project_id, category_id, hours, period_start = '2026-11-01') => ({ id: 'x' + Math.random(), person_id: 'd', period_start, project_id, category_id, value: 1, hours });
 entries = [E('p1', null, 100), E('p17', null, 0), E('p2', null, 60), E('p15', null, 45), E('p10', null, 40), E('p16', null, 35), E('p11', null, 30), E('p12', null, 20, '2026-05-16'), E('p13', null, 10, '2026-07-01'), E('p14', null, 5, '2026-10-01'),
   E('p7', null, 50), E(null, 'c1', 40, '2026-09-16'), E(null, 'c2', 20),

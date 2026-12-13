@@ -80,7 +80,7 @@ function viewList() {
   if (!shown.length) body = `<tr><td colspan="${cols}" class="mut">${EMPTY[filter]}</td></tr>`;
   else if (filter === 'open' || filter === 'mine') {
     const bands = [['Late', r => r.d.due_date && r.d.due_date < T], ['Due in the next 14 days', r => r.d.due_date && r.d.due_date >= T && r.d.due_date <= soon], ['Later', r => r.d.due_date && r.d.due_date > soon], ['No date', r => !r.d.due_date]];
-    body = bands.map(([label, f]) => { const g = shown.filter(f).sort((a, b) => byDue(a.d, b.d)); return g.length ? `<tr class="grp"><td colspan="${cols}">${label}</td></tr>` + g.map(row).join('') : ''; }).join('');
+    body = bands.map(([label, f]) => { const g = shown.filter(f).sort((a, b) => byDue(a.d, b.d)); return g.length ? `<tr class="grp ${label === 'Late' ? 'bad' : ''}"><td colspan="${cols}">${label}</td></tr>` + g.map(row).join('') : ''; }).join('');
   } else {
     const key = r => filter === 'late' ? r.d.due_date : r.d.delivered_on, dir = filter === 'delivered' ? -1 : 1;
     body = shown.slice().sort((a, b) => dir * key(a).localeCompare(key(b)) || a.d.name.localeCompare(b.d.name)).map(row).join('');

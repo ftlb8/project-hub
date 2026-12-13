@@ -393,3 +393,14 @@ thead th{border-bottom:2px solid var(--rule)}
 /* fields inside table rows sit on the surface with an outline, so they show on shaded rows too */
 .panel td input,.panel td select,.panel td textarea{background:var(--surface);border-color:var(--line2)}
 .panel td input:focus,.panel td select:focus,.panel td textarea:focus{border-color:var(--accent)}
+/* heavier type for what should be read first: panel titles, group rows, totals and tile figures */
+.panel>.hd h2{font-weight:750}
+tr.grp td{font-weight:750}
+tr.total td{font-weight:750}
+.stat b{font-weight:750}
+tr.grp.bad td:first-child{color:var(--bad)}
+/* text wraps inside cells so a table fits the page; figures stay on one line. Period grids keep their width and scroll. */
+th,td{white-space:normal}
+td.n,th.n,td .pill,td button{white-space:nowrap}
+table.gantt th,table.gantt td,table.hrs th,table.hrs td,table.stick th.per,td.cap,td.hc{white-space:nowrap}
+.cap{min-width:58px}

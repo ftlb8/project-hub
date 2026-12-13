@@ -106,8 +106,8 @@ function groups() {
 function viewStrip() {
   const cur = curPeriod(), un = unlogged(), late = un.filter(isLate).length, last6 = T.logs.slice().sort((a, b) => b.period_start.localeCompare(a.period_start)).slice(0, 6);
   const stats = `<div class="stats">
-    <div class="stat"><span>Current period</span><b>${plabel(cur)}</b><small>${logOf(cur) ? 'logged' : 'not logged yet'}</small></div>
-    <div class="stat ${late ? 'act' : ''}"><span>${late ? 'Needs logging' : 'Periods to log'}</span><b>${un.length}</b><small>${late ? late + ' late' : un.length ? 'none late' : 'all caught up'}</small></div>
+    <div class="stat ${logOf(cur) ? 'good' : ''}"><span>Current period</span><b>${plabel(cur)}</b><small>${logOf(cur) ? 'logged' : 'not logged yet'}</small></div>
+    <div class="stat ${late ? 'act' : un.length ? 'warn' : 'good'}"><span>${late ? 'Needs logging' : 'Periods to log'}</span><b>${un.length}</b><small>${late ? late + ' late' : un.length ? 'none late' : 'all caught up'}</small></div>
     <div class="stat"><span>Hours logged, last 6 periods</span><b>${fmt(sum(last6, l => hoursOf(l.period_start)))} h</b><small>${last6.length} logged ${last6.length === 1 ? 'period' : 'periods'}</small></div></div>`;
   if (!un.length) return stats;
   return stats + `<div class="panel ${late ? 'bad' : ''}"><div class="hd"><h2>Periods to log</h2><span class="cnt">${un.length}</span></div><div class="scroll"><table><tbody>${un.map(p => `<tr><td>${plabel(p)}</td>

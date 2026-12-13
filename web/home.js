@@ -19,7 +19,7 @@ function late() { // the Late panel: overdue deliverables (mine by name, the res
   }
   if (H.seesAll()) { const n = H.pages.teamtime && H.pages.teamtime.lateCount ? H.pages.teamtime.lateCount() : 0; if (n) out.push(['teamtime', n + ' ' + plural(n, 'person is', 'people are') + ' late with time logs']); }
   const body = out.length ? `<ul class="h-lines">${out.map(([h, t, f]) => `<li><a class="lnk" href="#${h}"${f ? ` data-act="h-deliv" data-v="${f}"` : ''}>${esc(t)}</a></li>`).join('')}</ul>` : '<p class="sub" style="margin:0">Nothing is late.</p>';
-  return `<div class="panel" id="h-late"><div class="hd"><h2>Late</h2></div><div class="bd">${body}</div></div>`;
+  return `<div class="panel ${out.length ? 'bad' : 'good'}" id="h-late"><div class="hd"><h2>Late</h2></div><div class="bd">${body}</div></div>`;
 }
 
 function attention() { // how many of the projects I own are on watch or at risk (money viewers only)
@@ -45,7 +45,7 @@ function coming() { // the next 4 undelivered deliverables with a date that are 
     .sort((a, b) => a.d.due_date.localeCompare(b.d.due_date) || a.d.name.localeCompare(b.d.name)).slice(0, 4);
   const r = H.deliv && me.access_level !== 'coord' ? H.deliv.readyCount() : 0; // instalments whose deliverable is delivered and that are not invoiced yet
   const ready = r ? `<li><a class="lnk" href="#deliveries" data-act="h-deliv" data-v="ready">${r} ${plural(r, 'instalment is', 'instalments are')} ready to invoice</a></li>` : '';
-  return `<div class="panel" id="h-coming"><div class="hd"><h2>Coming up</h2></div><div class="bd stack" style="gap:10px">${!items.length && !r ? '<p class="sub" style="margin:0">Nothing due soon.</p>' : ''}<ul class="h-lines">${ready}${items.map(({ d, p }) => `<li><a class="lnk" href="#project-${p.id}">${esc(d.name)} · ${esc(p.name)} · due ${sd(d.due_date)}</a></li>`).join('')}</ul>
+  return `<div class="panel ${items.length || r ? 'warn' : 'good'}" id="h-coming"><div class="hd"><h2>Coming up</h2></div><div class="bd stack" style="gap:10px">${!items.length && !r ? '<p class="sub" style="margin:0">Nothing due soon.</p>' : ''}<ul class="h-lines">${ready}${items.map(({ d, p }) => `<li><a class="lnk" href="#project-${p.id}">${esc(d.name)} · ${esc(p.name)} · due ${sd(d.due_date)}</a></li>`).join('')}</ul>
     <a class="lnk" href="#deliveries" data-act="h-deliv" data-v="open">See all deliveries</a></div></div>`;
 }
 
@@ -115,10 +115,10 @@ function view() {
   <div class="h-cols">
   ${coming()}
   ${late()}
-  <div class="panel"><div class="hd"><h2>Time</h2><button class="primary sm" data-act="h-go" data-v="time">Log time</button></div><div class="bd">${time}</div></div>
+  <div class="panel ${!st ? '' : st.late.length ? 'bad' : st.toLog.length ? 'warn' : 'good'}"><div class="hd"><h2>Time</h2><button class="primary sm" data-act="h-go" data-v="time">Log time</button></div><div class="bd">${time}</div></div>
   ${went()}
   <div class="panel"><div class="hd"><h2>Shortcuts</h2></div><div class="bd"><div class="chips">${shortcuts()}</div></div></div>
-  <div class="panel"><div class="hd"><h2>My projects</h2></div><div class="bd stack" style="gap:8px"><p style="margin:0">${summary(ps)}${att ? ` <b>${att}</b> ${plural(att, 'needs', 'need')} attention.` : ''}</p><a class="lnk" href="#projects" data-act="h-mine">See my projects</a></div></div>
+  <div class="panel ${att ? 'warn' : ''}"><div class="hd"><h2>My projects</h2></div><div class="bd stack" style="gap:8px"><p style="margin:0">${summary(ps)}${att ? ` <b>${att}</b> ${plural(att, 'needs', 'need')} attention.` : ''}</p><a class="lnk" href="#projects" data-act="h-mine">See my projects</a></div></div>
   </div>`;
 }
 

@@ -107,7 +107,7 @@ await as(olu); html = await page('p1'); check('project owner (money viewer) sees
 
 /* ---------- Deliveries page ---------- */
 const view = () => pg.deliveries.view('deliveries'), setF = k => H.deliv.setFilter(k);
-const rowsOf = h => [...h.matchAll(/<tr><td class="name"><b>([^<]*)<\/b>/g)].map(m => m[1]), bands = h => [...h.matchAll(/<tr class="grp"><td colspan="\d">([^<]*)</g)].map(m => m[1]);
+const rowsOf = h => [...h.matchAll(/<tr><td class="name"><b>([^<]*)<\/b>/g)].map(m => m[1]), bands = h => [...h.matchAll(/<tr class="grp[^"]*"><td colspan="\d">([^<]*)</g)].map(m => m[1]);
 await as(ann); setF('open'); html = view();
 check('deliveries: heading and sub line', /<h1>Deliveries<\/h1><p class="sub">What each project has to hand over, and what is ready to invoice\.<\/p>/.test(html) && !bad(html));
 check('deliveries: filter row Open (default), Mine, Late, Delivered, Ready to invoice', JSON.stringify([...html.matchAll(/data-act="dl-filter" data-v="(\w+)" aria-pressed="(\w+)">([^<]+)</g)].map(m => [m[1], m[2], m[3]])) === JSON.stringify([['open', 'true', 'Open'], ['mine', 'false', 'Mine'], ['late', 'false', 'Late'], ['delivered', 'false', 'Delivered'], ['ready', 'false', 'Ready to invoice']]));
@@ -207,16 +207,16 @@ tables.deliverables.push(dv('v11', 'p1', 'Report 11', '2026-11-26', 'o')); html 
 check('home: more than 3 own late items: 3 lines then "and 1 more" to my deliveries', JSON.stringify(dlines(html).map(l => l[1]).filter(t => /was due|late|more/.test(t))) === JSON.stringify(['Report 2 · Alpha · was due Nov 20', 'Beta rules · Beta · was due Nov 25', 'Report 11 · Alpha · was due Nov 26', 'and 1 more']) && JSON.stringify(lines(html).find(l => l[1] === 'and 1 more')) === JSON.stringify(['deliveries', 'and 1 more', 'mine']));
 tables.deliverables = hold;
 
-html = await home(ann); let cu = html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s);
+html = await home(ann); let cu = html.match(/<div class="panel[^"]*" id="h-coming">.*?(?=<div class="panel)/s);
 check('coming up: first panel, before Late; "<name> · <project> · due <date>" linking the project; See all deliveries', cu && html.indexOf('<h2>Coming up</h2>') < html.indexOf('<h2>Late</h2>') && html.indexOf('<h2>Late</h2>') < html.indexOf('<h2>Time</h2>') && />Beta launch · Beta · due Dec 3</.test(cu[0]) && /href="#project-p2"/.test(cu[0]) && /<a class="lnk" href="#deliveries" data-act="h-deliv" data-v="open">See all deliveries<\/a>/.test(cu[0]));
 check('coming up (admin): only mine / owned / coordinated, undelivered, not late', count(cu[0], /<li><a class="lnk" href="#project-/g) === 1 && /^[^]*?<ul class="h-lines"><li><a class="lnk" href="#deliveries" data-act="h-deliv" data-v="ready">/.test(cu[0]));
-html = await home(olu); cu = html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s);
+html = await home(olu); cu = html.match(/<div class="panel[^"]*" id="h-coming">.*?(?=<div class="panel)/s);
 check('coming up (owner): own projects in date order, no late, no delivered, no undated', JSON.stringify([...cu[0].matchAll(/>([^<]* · [^<]*)</g)].map(m => m[1])) === JSON.stringify(['Report 3 · Alpha · due Dec 5', 'Report 4 · Alpha · due Dec 30']));
-html = await home(bea); cu = html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s);
+html = await home(bea); cu = html.match(/<div class="panel[^"]*" id="h-coming">.*?(?=<div class="panel)/s);
 check('coming up (coordinator): the coordinated project, and what she is responsible for elsewhere', JSON.stringify([...cu[0].matchAll(/>([^<]* · [^<]*)</g)].map(m => m[1])) === JSON.stringify(['Beta launch · Beta · due Dec 3', 'Report 3 · Alpha · due Dec 5', 'Report 4 · Alpha · due Dec 30']));
 html = await home(dev); check('coming up: says nothing is due soon when there is none', /id="h-coming">.*?Nothing due soon\./s.test(html) && !/href="#project-/.test(html.split('id="h-coming"')[1].split('id="h-late"')[0]));
 tables.deliverables = baseDeliverables().concat([dv('v12', 'p1', 'R12', '2026-12-06', 'o'), dv('v13', 'p1', 'R13', '2026-12-07', 'o'), dv('v14', 'p1', 'R14', '2026-12-08', 'o')]); html = await home(olu);
-check('coming up: at most 4', count(html.match(/<div class="panel" id="h-coming">.*?(?=<div class="panel")/s)[0], /<li><a class="lnk" href="#project-/g) === 4 && !/Report 4 · Alpha/.test(html)); tables.deliverables = hold;
+check('coming up: at most 4', count(html.match(/<div class="panel[^"]*" id="h-coming">.*?(?=<div class="panel)/s)[0], /<li><a class="lnk" href="#project-/g) === 4 && !/Report 4 · Alpha/.test(html)); tables.deliverables = hold;
 check('home: "Deliveries" shortcut for every level', people.every(p => { me = p; return /<a href="#deliveries">Deliveries<\/a>/.test(pg.home.view()); }));
 check('home: one primary and at most one colour block for every level', people.every(p => { me = p; const h = pg.home.view(); return primaries(h) === 1 && colourBlocks(h) <= 1; }));
 await as(ann); for (const f of listeners.click) await f({ target: { closest: () => ({ dataset: { act: 'h-deliv', v: 'late' } }) } });

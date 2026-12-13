@@ -29,6 +29,10 @@ const M = () => H.me.access_level !== 'coord';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
 const mcls = v => v < 0 ? 'neg' : '';
+// status tone for a tile or panel: red below zero, amber under the budgeted margin, green otherwise
+const mtone = (mg, budget) => mg < 0 ? 'bad' : budget != null && mg < budget - 0.5 ? 'warn' : 'good';
+const htone = h => h === 'risk' ? 'bad' : h === 'watch' ? 'warn' : h === 'ok' ? 'good' : '';
+const spentTone = s => !s.started || noBudget(s) ? '' : s.consumed > 1 ? 'bad' : s.consumed > +s.elapsed + 0.1 ? 'warn' : 'good';
 const dash = '<span class="mut">–</span>';
 // No budget yet: nothing to measure spending against, so the bar would read 0% however much is spent.
 const noBudget = s => s.budget != null ? !(+s.budget) : !(+s.hours) && !(+s.pro.budget + +s.markup.budget + +s.pass.budget);
@@ -115,10 +119,10 @@ function viewList() {
   ${m ? `<div class="stats">
     <div class="stat"><span>Signed, in delivery</span><b>${money(signed)}</b><small>${act.length} active client project${act.length === 1 ? '' : 's'}</small></div>
     <div class="stat"><span>Open quotes</span><b>${money(sum(quotes, r => +r.s.price || 0))}</b><small>${quotes.length} awaiting a decision</small></div>
-    <div class="stat"><span>Margin, forecast</span><b>${signed ? pct(fm / signed) : '–'}</b><small>${signed ? 'budgeted ' + pct(bm / signed) : 'no active projects'}</small></div>
+    <div class="stat ${signed ? mtone(fm, bm) : ''}"><span>Margin, forecast</span><b>${signed ? pct(fm / signed) : '–'}</b><small>${signed ? 'budgeted ' + pct(bm / signed) : 'no active projects'}</small></div>
     <div class="stat"><span>Invoiced, not yet paid</span><b>${money(owed)}</b><small>across signed projects</small></div>
-    <div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast cost above budget</small></div></div>`
-  : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat ${att ? 'act' : ''}"><span>Need attention</span><b>${att}</b><small>forecast above budget</small></div></div>`}
+    <div class="stat ${att ? 'act' : 'good'}"><span>Need attention</span><b>${att}</b><small>forecast cost above budget</small></div></div>`
+  : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat ${att ? 'act' : 'good'}"><span>Need attention</span><b>${att}</b><small>forecast above budget</small></div></div>`}
   <div class="panel"><div class="hd"><div class="row" style="gap:6px" role="group" aria-label="Stage">${chips}</div><div class="row" style="gap:6px" role="group" aria-label="Kind of project">${kinds}</div></div><div class="scroll"><table class="plist ${m ? 'tc4' : ''}">
     <thead><tr><th>Project</th><th>Stage</th><th>Owner</th>${m ? '<th class="n">Price</th>' : ''}<th>Spent vs elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${shown.map(({ p, s, y }, i) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
@@ -248,13 +252,13 @@ function viewProject(id) {
     <div class="stat"><span>Pro forecaster and other costs</span><b>${money(+s.pro.budget + +s.markup.budget + +s.pass.budget)}</b><small>${st ? money(+s.pro.actual + +s.markup.actual + +s.pass.actual) + ' recorded so far' : 'budgeted'}</small></div>`
   : int ? `
     <div class="stat"><span>Budget at cost</span><b>${money(st ? base.own : s.own)}</b><small>${hrs(s.hours)} planned</small></div>
-    <div class="stat"><span>Spent to date</span><b>${st ? money(a.own) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
+    <div class="stat ${spentTone(s)}"><span>Spent to date</span><b>${st ? money(a.own) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
     <div class="stat"><span>Forecast at completion</span><b>${money(f.own)}</b><small>${st ? (s.over >= 0 ? '+' : '−') + pct(Math.abs(s.over)) + ' against the original budget' : 'at today’s cost rates'}</small></div>
     <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${s.hours_assumed ? 'assumed to plan' : +s.hours_estimated ? 'includes ' + hrs(s.hours_estimated) + ' estimated' : 'from time logs'}</small></div>` : `
     <div class="stat"><span>${s.contracted ? 'Signed price' : 'Quoted price'}</span><b>${money(price)}</b><small>${st ? 'of which pass-through ' + money(s.pass.budget) : 'suggested ' + money(s.suggested)}</small></div>
     <div class="stat"><span>Budget at client rates</span><b>${money(s.budget)}</b><small>${hrs(s.hours)} of staff time</small></div>
-    <div class="stat"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
-    <div class="stat ${s.health === 'watch' || s.health === 'risk' ? 'act' : ''}"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
+    <div class="stat ${spentTone(s)}"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
+    <div class="stat ${price ? (f.margin < 0 ? 'bad' : htone(s.health) || mtone(+f.margin)) : ''}"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
     <div class="stat"><span>Invoiced</span><b>${st ? money(y.inv) : '–'}</b><small>${st ? money(y.paid) + ' paid' : (list.length + ' instalment' + (list.length === 1 ? '' : 's') + ' planned')}</small></div>`;
   const dv = (bud, fc, costRow) => { const d = fc - bud, bad = costRow ? d > 0.5 : d < -0.5; return `<td class="n ${bad ? 'neg' : Math.abs(d) > 0.5 ? 'pos' : ''}">${Math.abs(d) < 0.5 ? '–' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</td>`; };
   const crow = (l, bud, act, fc) => `<tr><td>${l}</td><td class="n">${money(bud)}</td><td class="n">${money(act)}</td><td class="n">${money(fc)}</td>${dv(+bud, +fc, true)}</tr>`;

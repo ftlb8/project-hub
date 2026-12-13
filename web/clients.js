@@ -43,7 +43,7 @@ function viewClient(id) {
     <div class="stat"><span>Contracted to date</span><b>${money(r.contracted)}</b><small>active and completed</small></div>
     <div class="stat"><span>Invoiced</span><b>${money(r.inv)}</b><small>${money(r.contracted - r.inv)} still to invoice</small></div>
     <div class="stat"><span>Paid</span><b>${money(r.paid)}</b><small>${money(r.inv - r.paid)} awaiting payment</small></div>
-    <div class="stat"><span>Margin</span><b class="${mcls(r.margin)}">${r.contracted ? pct(r.margin / r.contracted) : '–'}</b><small>forecast and final, signed work</small></div></div>` : ''}
+    <div class="stat ${r.contracted ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>Margin</span><b class="${mcls(r.margin)}">${r.contracted ? pct(r.margin / r.contracted) : '–'}</b><small>forecast and final, signed work</small></div></div>` : ''}
   <div class="panel"><div class="hd"><h2>Projects</h2></div><div class="scroll"><table><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th>Owner</th>${m ? '<th class="n">Price</th><th class="n">Margin</th><th class="n">Invoiced</th><th class="n">Paid</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${list.map(({ p, s, y }) => { const h = X.HEALTH[s.health], price = +s.price || 0, parent = p.follow_on_of && H.data.projects.find(x => x.id === p.follow_on_of);
       return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}</b><small>${parent ? 'Follow-on of ' + esc(parent.name) : esc(p.description)}</small></td>

@@ -42,7 +42,7 @@ function viewProgramme(id) {
     <div class="stat"><span>Projects</span><b>${r.ps.length}</b><small>${r.act} active</small></div>
     <div class="stat"><span>Hours logged</span><b>${hrs(r.hours)}</b><small>across the projects</small></div>
     ${m ? `<div class="stat"><span>Total price</span><b>${money(r.price)}</b><small>signed projects only</small></div>
-    <div class="stat"><span>Margin</span><b class="${mcls(r.margin)}">${r.price ? pct(r.margin / r.price) : '–'}</b><small>${r.price ? money(r.margin) + ', forecast' : 'no price yet'}</small></div>` : ''}</div>
+    <div class="stat ${r.price ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>Margin</span><b class="${mcls(r.margin)}">${r.price ? pct(r.margin / r.price) : '–'}</b><small>${r.price ? money(r.margin) + ', forecast' : 'no price yet'}</small></div>` : ''}</div>
   <div class="panel"><div class="hd"><h2>Projects in this programme</h2></div><div class="scroll"><table class="${m ? 'tc5' : 'tc4'}"><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th class="n">Hours logged</th>${m ? '<th class="n">Price</th><th class="n">Cost</th><th class="n">Margin</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${r.ps.map(({ p, s }) => { const h = X.HEALTH[s.health], price = +s.price || 0, cost = s.forecast ? +s.forecast.own || 0 : 0, mg = price - cost;
       return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><a class="lnk" href="#project-${p.id}">${esc(p.name)}</a></td><td><span class="pill ${X.pillCls(p)}">${X.stageName(p)}</span></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td class="n">${s.started ? hrs(s.actual_hours) : dash}</td>
