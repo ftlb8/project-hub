@@ -415,10 +415,3 @@ tr.grp td{font-weight:750}
 #smenu div.grp{color:var(--ink);font-size:11.5px;font-weight:750;letter-spacing:.05em;background:var(--sunk);border-radius:6px;padding:6px 10px;margin-top:6px;position:sticky;top:-6px;z-index:1}
 #smenu div.grp:first-child{margin-top:0}
 #smenu div.in{padding-left:24px}
-
-/* the quote side panel: when it is taller than the screen it scrolls on its own, and Save and Cancel stay at its foot */
-@media (min-width:901px){
-  .sum{max-height:calc(100vh - 124px);overflow:auto;overscroll-behavior:contain}
-  .qjump~.cols .sum{max-height:calc(100vh - var(--chrome-h,100px) - 68px)}
-  .sum .savebar{position:sticky;bottom:-15px;background:var(--surface);margin:0 -15px -15px;padding:12px 15px;border-top:1px solid var(--line);z-index:2}
-}

@@ -358,6 +358,17 @@ function openCal(id) {
 }
 
 /* ---------- page hooks ---------- */
+/* The side panel stays in view while the form scrolls. When it is taller than the screen it sticks by its foot instead,
+   so the price, the margin and Save stay visible and only the settings at its top scroll away. */
+let sumRO = null;
+function fitSum() {
+  const el = document.querySelector && document.querySelector('.sum'); if (!el || typeof innerHeight !== 'number') return;
+  const set = () => { if (!el.isConnected) return; if (innerWidth < 901) { el.style.top = ''; return; }
+    const ch = $('.chrome'), base = (ch ? ch.offsetHeight : 100) + ($('.qjump') ? 56 : 12);
+    el.style.top = Math.min(base, innerHeight - el.offsetHeight - 16) + 'px'; };
+  set(); if (typeof ResizeObserver === 'function') { if (sumRO) sumRO.disconnect(); sumRO = new ResizeObserver(set); sumRO.observe(el); }
+}
+if (typeof addEventListener === 'function') addEventListener('resize', () => fitSum());
 H.pages.quotes = {
   load,
   _draft: (p, mode, scn) => { // used by tests and by the project page; scn opens one of the quote's scenarios
@@ -368,6 +379,7 @@ H.pages.quotes = {
     if (!draft) return; refresh(); paintScn();
     if (document.querySelectorAll) { document.querySelectorAll('.qjump [data-v]').forEach(b => { b.hidden = !document.getElementById(b.dataset.v); }); // only sections this quote has
       const ch = $('.chrome'); if (ch && ch.offsetHeight) document.documentElement.style.setProperty('--chrome-h', ch.offsetHeight + 'px'); } // the links sit right under the header, whatever its height
+    fitSum();
     if (leave) $('#app').insertAdjacentHTML('beforeend', `<div class="modal"><div class="panel"><div class="hd"><h2>You have unsaved changes</h2></div><div class="bd stack" style="gap:14px"><p class="sub">${draft.name ? '“' + esc(draft.name) + '” has' : 'This quote has'} changes that are not saved yet. Save them, or discard them, before you ${leave.startsWith('scn:') ? 'switch scenario' : 'leave this page'}.</p>
       <div class="row"><button class="primary" data-act="leave" data-v="save">Save</button><button data-act="leave" data-v="discard">Discard changes</button><button data-act="leave" data-v="stay">Keep editing</button></div></div></div></div>`);
   },
