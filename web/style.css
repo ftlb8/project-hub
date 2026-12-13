@@ -387,3 +387,4 @@ table.tcl tr.total td:last-child{background:var(--accent-soft);color:var(--accen
 .stat.act span,.stat.act small{color:var(--muted);opacity:1}
 .stat.bad b,.stat.warn b,.stat.good b,.stat.act b{color:var(--st);font-size:23px}
 .stat.act small,.stat.bad small,.stat.warn small{color:var(--st)}
+thead th{border-bottom:2px solid var(--rule)}
