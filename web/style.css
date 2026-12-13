@@ -405,3 +405,8 @@ td.n,th.n,td .pill,td button{white-space:nowrap}
 table.gantt th,table.gantt td,table.hrs th,table.hrs td,table.stick th.per,td.cap,td.hc{white-space:nowrap}
 .cap{min-width:58px}
 td.cap,table.stick th.per{padding-inline:8px}
+/* Inter loads as a variable font (400 to 800), so these weights render as set */
+h1{font-weight:800}
+.panel>.hd h2{font-weight:750}
+tr.grp td{font-weight:750}
+.stat b,.stat.hi b,.stat.act b,.kblock b{font-weight:800}
