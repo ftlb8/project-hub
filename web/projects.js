@@ -106,7 +106,7 @@ function viewList() {
   const open = r => r.p.stage === 'quote' || r.p.stage === 'active', mine = r => open(r) && (r.p.owner_id === H.me.id || H.testMine(r.p.id) || D().coords.some(c => c.project_id === r.p.id && c.person_id === H.me.id));
   const isKind = r => kind === 'all' || (kind === 'product' ? !!r.p.is_product : kind === 'internal' ? !!r.s.internal : !r.s.internal);
   const shown = rows.filter(r => (filter === 'all' ? open(r) : filter === 'mine' ? mine(r) : r.p.stage === filter) && isKind(r))
-    .map((r, i) => ({ r, i })).sort((a, b) => (a.r.s.internal ? 1 : 0) - (b.r.s.internal ? 1 : 0) || a.i - b.i).map(x => x.r); // client work first, internal after, otherwise the list's own order
+    .sort((a, b) => (a.s.internal ? 1 : 0) - (b.s.internal ? 1 : 0) || (a.p.name || '').localeCompare(b.p.name || '', 'en', { sensitivity: 'base', numeric: true })); // client work first, internal after, each in alphabetical order
   const split = shown.some(r => r.s.internal) && shown.some(r => !r.s.internal); // both kinds on screen: label each group on a band
   const cols = m ? 8 : 5, band = t => { if (!m) return `<tr class="grp"><td colspan="${cols}">${t}</td></tr>`; // group label with its subtotals: price, and the margin on that price
     const g = shown.filter(r => !!r.s.internal === (t === 'Internal projects') && !r.s.internal), pr = sum(g, r => +r.s.price || 0), mg = sum(g.filter(r => +r.s.price), r => r.s.forecast ? +r.s.forecast.margin : 0);

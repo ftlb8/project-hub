@@ -36,4 +36,7 @@ for (const who of people) { me = who; await pg.projects.load(); const out = [who
   await pg.clients.load(); await pg.schedule.load(); const cl = pg.clients.view(), c1 = pg.client.view('client-c1'), c2 = pg.client.view('client-c2'), sc = pg.schedule.view(), ca = pg.capacity.view();
   out.push('clients:' + bad(cl) + (/Other Co/.test(cl) ? ' [sees other client]' : '') + (who.access_level === 'coord' && /Contracted|Margin/.test(cl + c1) ? ' MONEY' : ''), 'client:' + bad(c1), 'c2:' + (/Not available/.test(c2) ? 'hidden' : 'shown'), 'schedule:' + bad(sc) + (/\$/.test(sc) ? ' MONEY' : ''), 'capacity:' + bad(ca) + (/\$/.test(ca) ? ' MONEY' : '') + (/130%/.test(ca) ? ' [130% load]' : ''));
   console.log(out.join(' | ')); }
+// List order: client work first, internal after, each alphabetical (the data has 'P quote' before 'P active').
+me = people[0]; await pg.projects.load(); { const v = pg.projects.view(), a = v.indexOf('>P active<'), q = v.indexOf('>P quote<');
+  if (!(a > 0 && q > a)) { console.log('FAIL list order: P active should come before P quote', a, q); process.exit(1); } console.log('ok list order is alphabetical'); }
 process.exit(0);
