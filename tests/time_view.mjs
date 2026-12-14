@@ -27,7 +27,7 @@ check('no logs: defaults to oldest unlogged period (Nov 1-15, 80 h)', /<option v
 check('no logs: Late pill', /pill risk">Late/.test(html));
 check('no logs: due-by pill for Dec 1-15', /Due by Dec 22, 2026/.test(html));
 check('no logs: 3 periods to log', /class="stat act"><span>Needs logging<\/span><b>3</.test(html));
-check('no logs: groups present', /Client projects/.test(html) && /Internal projects/.test(html) && /General work/.test(html) && /Time off/.test(html) && /Acme/.test(html) && !/>Old</.test(html));
+check('no logs: groups present', /Client projects/.test(html) && /Internal and misc. projects/.test(html) && /General work/.test(html) && /Time off/.test(html) && /Acme/.test(html) && !/>Old</.test(html));
 
 logs = [{ person_id: 'm', period_start: '2026-11-01', unit: 'percent', expected_hours: 88, updated_at: '2026-11-17T10:00:00Z' }, { person_id: 'm', period_start: '2026-11-16', unit: 'hours', expected_hours: 88, updated_at: '2026-12-02T10:00:00Z' }];
 entries = [{ id: 'e1', person_id: 'm', period_start: '2026-11-01', project_id: 'p1', category_id: null, value: 60, hours: 48 }, { id: 'e2', person_id: 'm', period_start: '2026-11-01', project_id: null, category_id: 'c1', value: 40, hours: 32 },

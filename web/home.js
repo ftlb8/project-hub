@@ -69,7 +69,7 @@ async function load() {
   for (const r of res) if (r.error) { H.fail('Could not load your time', r.error); return; }
   W.cats = res[0].data || []; W.entries = res[1].data || [];
 }
-const SEGS = [['client', 'Client work', 'var(--accent)'], ['internal', 'Internal projects', 'var(--good)'], ['general', 'General work', 'var(--warn)'], ['off', 'Time off', 'var(--muted)']]; // the My time page's palette, in its order
+const SEGS = [['client', 'Client work', 'var(--accent)'], ['internal', 'Internal and misc. projects', 'var(--good)'], ['general', 'General work', 'var(--warn)'], ['off', 'Time off', 'var(--muted)']]; // the My time page's palette, in its order
 const pc = x => { const r = Math.round(x * 100); return x > 0 && !r ? '<1%' : r + '%'; };
 function clientOf(p) { // who the client is for the viewer: a readable client, else the programme, else the project
   const D = H.data, g = p.programme_id && (D.programmes || []).find(x => x.id === p.programme_id);

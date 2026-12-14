@@ -99,7 +99,7 @@ function groups() {
     .map(p => ({ key: 'p:' + p.id, name: p.name, sub: ty === 'client' ? (p.client || (clients.find(c => c.id === p.client_id) || {}).name || '') : '' }));
   const cat = ty => T.cats.filter(c => c.type === ty && (c.active || used.has('c:' + c.id))).sort((a, b) => (a.sort - b.sort) || byName(a, b))
     .map(c => ({ key: 'c:' + c.id, name: c.name, sub: c.description || '' }));
-  return [['Client projects', proj('client')], ['Internal projects', proj('internal')], ['General work', cat('general')], ['Time off', cat('time_off')]].filter(g => g[1].length);
+  return [['Client projects', proj('client')], ['Internal and misc. projects', proj('internal')], ['General work', cat('general')], ['Time off', cat('time_off')]].filter(g => g[1].length);
 }
 
 /* ---------- views ---------- */

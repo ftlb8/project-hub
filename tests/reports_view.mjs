@@ -48,7 +48,7 @@ check('tiles: logs 5 from 3 people', tiles[2] && tiles[2][1] === '5' && tiles[2]
 check('controls: from/to, seg with By project pressed, Download CSV', /data-rp-from/.test(html) && /data-rp-to/.test(html) && /aria-pressed="true">By project/.test(html) && /aria-pressed="false">By person/.test(html) && /Download CSV/.test(html) && !/disabled/.test(html));
 
 let t = rows(html);
-check('by project: group bands in order', JSON.stringify(t.filter(r => r.cls === 'grp').map(r => r.cells[0])) === JSON.stringify(['Client projects', 'Internal projects', 'General work', 'Time off']));
+check('by project: group bands in order', JSON.stringify(t.filter(r => r.cls === 'grp').map(r => r.cells[0])) === JSON.stringify(['Client projects', 'Internal and misc. projects', 'General work', 'Time off']));
 const alpha = t.find(r => r.cells[0] === 'Alpha');
 check('by project: Alpha per period, total and share', alpha && alpha.cells.join('|') === 'Alpha|40|62|102|61%');
 check('by project: header has the periods, Total and Share', t[0].cells.join('|') === 'Project or category|Oct 16–312026|Nov 1–152026|Total|Share');
@@ -60,7 +60,7 @@ check('by project: table is sticky, has its Total column marked and is in .scrol
 
 await clickOn('rp-view', 'person'); html = pg.view(); t = rows(html);
 check('view switch re-rendered without a fetch', rendered === 1 && calls.length === 3 && /aria-pressed="true">By person/.test(html));
-check('by person: header', t[0].cells.join('|') === 'Person|Client projects|Internal projects|General work|Time off|Total|On client projects|Periods logged');
+check('by person: header', t[0].cells.join('|') === 'Person|Client projects|Internal and misc. projects|General work|Time off|Total|On client projects|Periods logged');
 check('by person: sorted by name, person without data left out', t.slice(1, -1).map(r => r.cells[0]).join('|') === 'Ann Admin|Bea &quot;B&quot; Novak, Jr.|Chen Wu');
 check('by person: Ann row and 78% utilisation, 2 of 2', t[1].cells.join('|') === 'Ann Admin|70|10|10|–|90|78%|2 of 2');
 check('by person: Bea 50% (time off excluded from the base)', t[2].cells.slice(1).join('|') === '20|20|–|18|58|50%|2 of 2');
@@ -75,7 +75,7 @@ check('csv person: file name', clicked.length === 1 && clicked[0].download === '
 check('csv person: BOM, header, quoted name with comma and quotes, CRLF', csv && csv.startsWith('﻿Person,Client projects,') && csv.includes('"Bea ""B"" Novak, Jr.",20,20,0,18,58,50,2,2\r\n') && csv.includes('Ann Admin,70,10,10,0,90,77.8,2,2\r\n') && csv.endsWith('Total,102,30,16,18,166,68.9,5,\r\n'));
 await clickOn('rp-view', 'project'); csv = await csvOf();
 check('csv project: file name', clicked[0].download === 'hub-time-by-project-2026-10-16-to-2026-11-01.csv');
-check('csv project: text', csv === '﻿' + ['Group,Project or category,"Oct 16–31, 2026","Nov 1–15, 2026",Total,Share of all hours (%)', 'Client projects,Alpha,40,62,102,61.4', 'Internal projects,Hub,20,10,30,18.1', 'General work,Admin,10,6,16,9.6', 'Time off,Vacation,10,8,18,10.8', 'Total,,80,86,166,100'].join('\r\n') + '\r\n');
+check('csv project: text', csv === '﻿' + ['Group,Project or category,"Oct 16–31, 2026","Nov 1–15, 2026",Total,Share of all hours (%)', 'Client projects,Alpha,40,62,102,61.4', 'Internal and misc. projects,Hub,20,10,30,18.1', 'General work,Admin,10,6,16,9.6', 'Time off,Vacation,10,8,18,10.8', 'Total,,80,86,166,100'].join('\r\n') + '\r\n');
 
 // range changes: same range does not refetch, a new one does
 calls.length = 0; rendered = 0;

@@ -9,7 +9,7 @@ const nowP = () => P().pOf(P().pi(today()));
 const span = (from, n) => { const o = []; for (let i = 0; i < n; i++) o.push(P().pOf(from + i)); return o; };
 const periodsOf = p => { const a = P().pi(p.start_date), b = P().pi(p.end_date), o = []; for (let n = a; n <= b && o.length < 240; n++) o.push(P().pOf(n)); return o; };
 const mine = p => !!H.proj.ov()[p.id];
-const cname = p => p.type === 'internal' ? 'Internal' : (H.data.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
+const cname = p => p.type === 'internal' ? 'Internal and misc.' : (H.data.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
 const live = () => H.data.projects.filter(p => p.stage === 'active' || (incQuotes && p.stage === 'quote'));
 
 async function load() {
@@ -21,7 +21,7 @@ async function load() {
 function viewSchedule() {
   const X = H.proj, now = nowP(), a0 = P().pi(today()) - 4, per = span(a0 - (((a0 % 2) + 2) % 2), 30);
   const list = live().filter(p => { const pp = periodsOf(p); return pp.length && pp[pp.length - 1] >= per[0] && pp[0] <= per[per.length - 1]; });
-  const groups = [...H.data.clients.map(c => ({ id: c.id, name: c.name, ps: list.filter(p => p.type !== 'internal' && p.client_id === c.id) })), { id: '', name: 'Internal', ps: list.filter(p => p.type === 'internal') }].filter(g => g.ps.length);
+  const groups = [...H.data.clients.map(c => ({ id: c.id, name: c.name, ps: list.filter(p => p.type !== 'internal' && p.client_id === c.id) })), { id: '', name: 'Internal and misc.', ps: list.filter(p => p.type === 'internal') }].filter(g => g.ps.length);
   const cc = s => (s.slice(8) === '01' ? 'm1 ' : '') + (s === now ? 'now' : '');
   const months = per.filter(s => s.slice(8) === '01').map(s => `<th class="mo ${s.slice(0, 7) === now.slice(0, 7) ? 'now' : ''}" colspan="2">${MON[+s.slice(5, 7) - 1]} '${s.slice(2, 4)}</th>`).join('');
   const row = p => { const pp = periodsOf(p), k = p.type === 'internal' ? 'internal' : p.stage === 'quote' ? 'bid' : 'active';
@@ -30,7 +30,7 @@ function viewSchedule() {
   const crow = (l, arr) => `<tr class="total"><td>${l}</td>${arr.map((n, i) => `<td class="g ${cc(per[i])} ${n >= mx && n > 2 ? 'l2' : ''}"><b>${n || '<span class="mut">·</span>'}</b></td>`).join('')}</tr>`;
   return `<div class="row spread"><div><h1>Schedule</h1><p class="sub">When each project runs, grouped by client. Use it to spot crowded and quiet periods before committing to a new quote.</p></div>
     <button data-act="pl-quotes" aria-pressed="${incQuotes}">Include open quotes</button></div>
-  <div class="panel"><div class="hd"><div class="legend"><span><i style="background:var(--accent)"></i>Active</span><span><i style="background:var(--accent-soft);border-block:2px dashed var(--accent)"></i>Open quote</span><span><i style="background:var(--muted)"></i>Internal</span><span><i style="background:var(--sunk);border:1px solid var(--line)"></i>Current half-month</span></div></div>
+  <div class="panel"><div class="hd"><div class="legend"><span><i style="background:var(--accent)"></i>Active</span><span><i style="background:var(--accent-soft);border-block:2px dashed var(--accent)"></i>Open quote</span><span><i style="background:var(--muted)"></i>Internal and misc.</span><span><i style="background:var(--sunk);border:1px solid var(--line)"></i>Current half-month</span></div></div>
     <div class="scroll"><table class="gantt stick"><thead><tr><th>Project</th>${months}</tr></thead><tbody>
     ${groups.map(g => `<tr class="grp"><td colspan="${per.length + 1}">${g.id && g.ps.some(mine) ? `<a class="lnk" href="#client-${g.id}">${esc(g.name)}</a>` : esc(g.name)}</td></tr>${g.ps.map(row).join('')}`).join('') || `<tr><td colspan="${per.length + 1}" class="mut">No active projects${incQuotes ? ' or open quotes' : ''} in this window.</td></tr>`}
     ${list.length ? crow('Active projects', nA) + (incQuotes ? crow('With open quotes', nB) : '') : ''}</tbody></table></div></div>
@@ -59,7 +59,7 @@ function viewCapacity() {
     <div class="row" style="gap:6px"><button data-act="pl-all" data-v="${allOpen ? '0' : '1'}">${allOpen ? 'Collapse all' : 'Expand all'}</button><button data-act="pl-move" data-v="-4">← Earlier</button><button data-act="pl-move" data-v="4">Later →</button><button data-act="pl-quotes" aria-pressed="${incQuotes}">Include open quotes</button></div></div>
   <div class="panel"><div class="hd"><div class="legend"><span><i style="background:var(--sunk)"></i>Under 30%</span><span><i style="background:var(--good-soft)"></i>30–80%</span><span><i style="background:var(--warn-soft)"></i>80–100%</span><span><i style="background:var(--bad-soft)"></i>Over 100%</span><span><i style="box-shadow:inset 0 0 0 2px var(--accent)"></i>Includes a quote</span></div></div>
     <div class="scroll"><table class="stick fold" data-fold="capacity"><thead><tr><th>Person</th>${per.map(P().phead).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${per.length + 1}" class="mut">No one on the Team page yet.</td></tr>`}${un ? `<tr class="grp"><td colspan="${per.length + 1}">Work not yet assigned to a person</td></tr>${un}` : ''}</tbody></table></div></div>
-  <p class="note">Select a person to see their hours project by project. The percentage is planned hours divided by the hours the person has for projects (weekly hours × their project share). Planned hours come from each project’s hours by half-month, including internal projects. Past half-months also show the hours worked, where they have been entered.</p>`;
+  <p class="note">Select a person to see their hours project by project. The percentage is planned hours divided by the hours the person has for projects (weekly hours × their project share). Planned hours come from each project’s hours by half-month, including internal and misc. projects. Past half-months also show the hours worked, where they have been entered.</p>`;
 }
 
 H.pages.schedule = { load, view: viewSchedule };

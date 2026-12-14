@@ -67,11 +67,11 @@ async function load() {
 
 /* ---------- targets ---------- */
 function groupOf(key) {
-  if (key[0] === 'p') { const p = projOf(key.slice(2)); return p ? (p.type === 'internal' ? 'Internal projects' : 'Client projects') : 'General work'; }
+  if (key[0] === 'p') { const p = projOf(key.slice(2)); return p ? (p.type === 'internal' ? 'Internal and misc. projects' : 'Client projects') : 'General work'; }
   const c = catOf(key.slice(2)); return c && c.type === 'time_off' ? 'Time off' : 'General work';
 }
 function nameOf(key) { const x = key[0] === 'p' ? projOf(key.slice(2)) : catOf(key.slice(2)); return x ? x.name : 'Removed target'; }
-const ORDER = ['Client projects', 'Internal projects', 'General work', 'Time off'];
+const ORDER = ['Client projects', 'Internal and misc. projects', 'General work', 'Time off'];
 function editTargets(used) { // keys the editor offers: active projects, active categories, and anything already in the log
   const projects = H.data.projects || [], clients = H.data.clients || [], out = [];
   for (const p of projects) if (p.stage === 'active' || used.has('p:' + p.id)) out.push({ key: 'p:' + p.id, name: p.name, sub: p.type === 'client' ? ((clients.find(c => c.id === p.client_id) || {}).name || '') : '' });

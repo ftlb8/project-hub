@@ -38,7 +38,7 @@ const dash = '<span class="mut">–</span>';
 const noBudget = s => s.budget != null ? !(+s.budget) : !(+s.hours) && !(+s.pro.budget + +s.markup.budget + +s.pass.budget);
 const gname = id => (D().programmes || []).find(g => g.id === id);
 const pname = id => (H.P(id) || {}).name || '–';
-const cname = p => p.type === 'internal' ? 'Internal' : (D().clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
+const cname = p => p.type === 'internal' ? 'Internal and misc.' : (D().clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
 const stageName = p => ({ quote: p.type === 'internal' ? 'Proposed' : 'Quote', active: 'Active', completed: 'Completed', lost: p.type === 'internal' ? 'Dropped' : 'Lost' }[p.stage]);
 const pillCls = p => ({ quote: 'bid', active: 'active', completed: 'completed', lost: 'lost' }[p.stage]);
 const HEALTH = { ok: ['ok', 'On track'], watch: ['watch', 'Watch'], risk: ['risk', 'At risk'] };
@@ -95,6 +95,24 @@ async function loadDetail2(id) {
 }
 async function refresh(id) { await H.reloadAll(); if (id) await loadDetail(id); H.render(); }
 
+/* ---------- super admin: change any field of any project ---------- */
+// Only the super admin sees this. It writes straight to the project: budgets, prices and payment schedules are not recalculated.
+const STAGES = [['quote', 'Quote or proposed'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost or dropped']];
+function superEdit(p) {
+  const owners = (H.db.people || []).filter(x => ['admin', 'padmin', 'owner'].includes(x.access_level) || x.id === p.owner_id).sort((a, b) => a.name.localeCompare(b.name));
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+  return `<div class="stack" id="p-super" style="gap:10px;border-top:1px solid var(--line);padding-top:12px"><h3 style="margin:0">Super admin: change anything</h3>
+    <div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <label class="f" style="flex:1 1 260px">Name<input id="sa-name" type="text" autocomplete="off" value="${esc(p.name)}"></label>
+      <label class="f">Kind<select id="sa-type">${opt('client', 'Client project', p.type)}${opt('internal', 'Internal and misc. project', p.type)}</select></label>
+      <label class="f">Client<select id="sa-client"><option value="">None</option>${D().clients.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => opt(c.id, c.name, p.client_id)).join('')}</select></label>
+      <label class="f">Stage<select id="sa-stage">${STAGES.map(([k, l]) => opt(k, l, p.stage)).join('')}</select></label>
+      <label class="f">Owner<select id="sa-owner">${owners.map(x => opt(x.id, x.name, p.owner_id)).join('')}</select></label>
+      <label class="f">Start${dateField('sa-start', '', usd(p.start_date))}</label><label class="f">End${dateField('sa-end', '', usd(p.end_date))}</label></div>
+    <label class="f">Description<textarea id="sa-desc" rows="2">${esc(p.description || '')}</textarea></label>
+    <div class="row" style="gap:8px;align-items:center"><button class="primary" data-act="sa-save" data-v="${p.id}">Save changes</button><span class="note">Saved straight to the project. Budgets, prices and payment schedules are not recalculated.</span></div></div>`;
+}
+
 /* ---------- list ---------- */
 function viewList() {
   const m = M(), rows = D().projects.filter(p => ov[p.id]).map(p => ({ p, s: ov[p.id], y: payTotals(pays.filter(x => x.project_id === p.id)) }));
@@ -109,11 +127,11 @@ function viewList() {
     .sort((a, b) => (a.s.internal ? 1 : 0) - (b.s.internal ? 1 : 0) || (a.p.name || '').localeCompare(b.p.name || '', 'en', { sensitivity: 'base', numeric: true })); // client work first, internal after, each in alphabetical order
   const split = shown.some(r => r.s.internal) && shown.some(r => !r.s.internal); // both kinds on screen: label each group on a band
   const cols = m ? 8 : 5, band = t => { if (!m) return `<tr class="grp"><td colspan="${cols}">${t}</td></tr>`; // group label with its subtotals: price, and the margin on that price
-    const g = shown.filter(r => !!r.s.internal === (t === 'Internal projects') && !r.s.internal), pr = sum(g, r => +r.s.price || 0), mg = sum(g.filter(r => +r.s.price), r => r.s.forecast ? +r.s.forecast.margin : 0);
+    const g = shown.filter(r => !!r.s.internal === (t === 'Internal and misc. projects') && !r.s.internal), pr = sum(g, r => +r.s.price || 0), mg = sum(g.filter(r => +r.s.price), r => r.s.forecast ? +r.s.forecast.margin : 0);
     if (g.length < 2) return `<tr class="grp"><td>${t}</td>${'<td></td>'.repeat(cols - 1)}</tr>`; // one project: its own row already says it
     return `<tr class="grp"><td>${t}</td><td></td><td></td><td></td><td class="n ${mcls(mg)}">${pr ? pct(mg / pr) : dash}</td><td></td><td></td><td class="n">${money(pr)}</td></tr>`; };
   const chips = [['all', 'All open'], ['mine', 'Mine'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
-  const kinds = [['all', 'All kinds'], ['client', 'Client'], ['internal', 'Internal'], ['product', 'Products']].map(([k, l]) => `<button data-act="p-kind" data-v="${k}" aria-pressed="${kind === k}">${l}</button>`).join('');
+  const kinds = [['all', 'All kinds'], ['client', 'Client'], ['internal', 'Internal and misc.'], ['product', 'Products']].map(([k, l]) => `<button data-act="p-kind" data-v="${k}" aria-pressed="${kind === k}">${l}</button>`).join('');
   return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? 'Every quote and project, from first price to final margin.' : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>
     <button class="primary" data-act="q-new">Start a new quote</button></div>
   ${m ? `<div class="stats">
@@ -126,7 +144,7 @@ function viewList() {
   <div class="panel"><div class="hd"><div class="row" style="gap:6px" role="group" aria-label="Stage">${chips}</div><div class="row" style="gap:6px" role="group" aria-label="Kind of project">${kinds}</div></div><div class="scroll"><table class="plist ${m ? 'tcl' : ''}">
     <thead><tr><th>Project</th><th>Stage</th><th>Owner</th><th>Spent vs elapsed</th>${m ? '<th class="n">Margin</th><th class="n">Invoiced</th>' : ''}<th>Health</th>${m ? '<th class="n">Price</th>' : ''}</tr></thead>
     <tbody>${shown.map(({ p, s, y }, i) => { const h = HEALTH[s.health], price = +s.price || 0, mg = s.forecast ? +s.forecast.margin : 0, bmg = s.base ? +s.base.margin : 0;
-      return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
+      return `${split && (i === 0 || (s.internal && !shown[i - 1].s.internal)) ? band(s.internal ? 'Internal and misc. projects' : 'Client projects') : ''}<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}${p.is_product ? ' <span class="pill">Product</span>' : ''}</b><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(cname(p))}</small>${gname(p.programme_id) ? `<small>Programme: <a class="lnk" href="#programme-${p.programme_id}">${esc(gname(p.programme_id).name)}</a></small>` : ''}</td>
       <td><span class="pill ${pillCls(p)}">${stageName(p)}</span></td><td>${esc(pname(p.owner_id))}</td>
       <td>${!s.started ? '<span class="mut">Not started</span>' : noBudget(s) ? '<span class="mut">No budget</span>' : `<div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar ${s.consumed > 1 ? 'over' : ''}" style="flex:1"><i style="width:${Math.min(100, s.consumed * 100)}%"></i><u style="left:${Math.min(99, s.elapsed * 100)}%"></u></div><span>${pct(+s.consumed)}</span></div>`}</td>
       ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? `<small>budget ${pct(bmg / price)}</small>` : '')}</td>
@@ -238,11 +256,12 @@ function viewProject(id) {
   const prog = gname(p.programme_id), ed = hdEdit === id && H.seesAll(), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const details = `<div class="panel" id="p-details"><div class="hd"><h2>Details</h2>${H.seesAll() ? `<button class="sm" data-act="p-hd" data-v="${ed ? '' : id}">${ed ? 'Done' : 'Edit'}</button>` : ''}</div>
     <div class="bd stack" style="gap:14px"><dl class="facts">
-      ${fact(int ? 'Kind' : 'Client', int ? 'Internal project' : p.client_id ? `<a class="lnk" href="#client-${p.client_id}">${esc(cname(p))}</a>` : esc(cname(p)))}${fact('Dates', dlabel(p.start_date) + ' to ' + dlabel(p.end_date))}${fact('Owner', esc(pname(p.owner_id)))}${fact('Coordinators', coords.length ? coords.map(esc).join(', ') : '–')}
+      ${fact(int ? 'Kind' : 'Client', int ? 'Internal and misc. project' : p.client_id ? `<a class="lnk" href="#client-${p.client_id}">${esc(cname(p))}</a>` : esc(cname(p)))}${fact('Dates', dlabel(p.start_date) + ' to ' + dlabel(p.end_date))}${fact('Owner', esc(pname(p.owner_id)))}${fact('Coordinators', coords.length ? coords.map(esc).join(', ') : '–')}
       ${fact('Programme', ed ? `<select id="p-prog" data-proj="${id}" aria-label="Part of programme"><option value="">None</option>${(D().programmes || []).map(g => `<option value="${g.id}" ${p.programme_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : prog ? `<a class="lnk" href="#programme-${p.programme_id}">${esc(prog.name)}</a>` : '–')}
       ${ed && H.isAdmin() ? fact('Product', `<label class="row" style="gap:8px"><input type="checkbox" id="p-product" data-proj="${id}" ${p.is_product ? 'checked' : ''}><span>This is also a product</span></label>`) : ''}
       ${parent ? fact('Follow-on of', `<a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a>`) : ''}${kids.length ? fact('Follow-on projects', kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')) : ''}</dl>
-      <p class="note" style="margin:0">${ed ? 'Programme' + (H.isAdmin() ? ' and product' : '') + ' are saved as soon as you change them. Dates, owner and coordinators are changed with “' + (p.stage === 'quote' ? 'Revise quote' : 'Reforecast') + '”.' : `Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}`}</p></div></div>`;
+      ${ed && H.me.is_super ? superEdit(p) : ''}
+      <p class="note" style="margin:0">${ed ? 'Programme' + (H.isAdmin() ? ' and product' : '') + ' are saved as soon as you change them.' + (H.me.is_super ? '' : ' Dates, owner and coordinators are changed with “' + (p.stage === 'quote' ? 'Revise quote' : 'Reforecast') + '”.') : `Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}`}</p></div></div>`;
   const stage = fin ? '(final)' : st ? '(forecast)' : '(budget)';
   const stats = !m ? `
     <div class="stat"><span>Staff hours budgeted</span><b>${hrs(s.hours)}</b><small>${s.lines.length} people or roles</small></div>
@@ -376,6 +395,22 @@ document.addEventListener('click', async e => {
     return;
   }
   if (a === 'p-hd') { hdEdit = v || null; H.render(); }
+  else if (a === 'sa-save') {
+    if (!H.me.is_super) return; const p = D().projects.find(x => x.id === v); if (!p) return;
+    const name = $('#sa-name').value.trim(), type = $('#sa-type').value, client = $('#sa-client').value || null, sd = parseUS($('#sa-start').value), ed = parseUS($('#sa-end').value);
+    const stop = (id, msg) => { toast(msg); const el = $('#' + id); if (el) { el.classList.add('bad'); el.focus(); } };
+    if (!name) return stop('sa-name', 'A project needs a name');
+    if (type === 'client' && !client) return stop('sa-client', 'A client project needs a client');
+    if (!sd) return stop('sa-start', 'Enter the start date as MM/DD/YYYY'); if (!ed) return stop('sa-end', 'Enter the end date as MM/DD/YYYY');
+    if (ed <= sd) return stop('sa-end', 'The end date is before the start date');
+    if (!['01', '16'].includes(sd.slice(8))) return stop('sa-start', 'Projects start on the 1st or the 16th of a month');
+    const last = new Date(Date.UTC(+ed.slice(0, 4), +ed.slice(5, 7), 0)).getUTCDate(); if (+ed.slice(8) !== 15 && +ed.slice(8) !== last) return stop('sa-end', 'Projects end on the 15th or the last day of a month');
+    const row = { name, type, client_id: client, stage: $('#sa-stage').value, owner_id: $('#sa-owner').value, start_date: sd, end_date: ed, description: $('#sa-desc').value.trim() || null };
+    const changed = Object.keys(row).filter(k => (row[k] ?? null) !== (p[k] ?? null)); if (!changed.length) { toast('Nothing changed'); return; }
+    if ((changed.includes('type') || changed.includes('stage')) && !confirm('Change the ' + changed.filter(k => k === 'type' || k === 'stage').map(k => k === 'type' ? 'kind' : 'stage').join(' and ') + ' of ' + p.name + '? Budgets, prices and payment schedules are not recalculated.')) return;
+    const { error } = await sb.from('projects').update(row).eq('id', v); if (error) return fail('Could not save the project', error);
+    toast('Project saved'); await refresh(v);
+  }
   else if (a === 'p-tab') { ptab = v; H.render(); }
   else if (a === 'p-ct-edit') { ctEdit = v; H.render(); const i = $('#contract'); if (i) i.focus(); }
   else if (a === 'p-ct-cancel') { ctEdit = null; H.render(); }

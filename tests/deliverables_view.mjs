@@ -184,6 +184,20 @@ reset(); els['#sign-url'] = { ...mk(), value: 'should not be read' }; await clic
 reset(); await click('p-stage', 'p3', { o: 'lost' }); await click('p-stage', 'p1', { o: 'completed' });
 check('sign: lost and completed still use set_stage', calls().length === 2 && calls().every(r => r.n === 'set_stage') && calls()[0].args.p_action === 'lost' && calls()[1].args.p_action === 'completed' && !('p_signed_price' in calls()[0].args));
 await as(bea); html = await page('p3'); check('sign: coordinators do not see signing fields', !/sign-url|Signed on|Signed price/.test(html));
+/* ---------- super admin: change any field ---------- */
+globalThis.confirm = () => true;
+await as(ann); await click('p-hd', 'p4'); html = await page('p4'); check('super: a plain admin does not get the change-anything block', !/id="p-super"/.test(html) && /id="p-prog"/.test(html));
+ann.is_super = true; html = await page('p4');
+check('super: the super admin gets name, kind, client, stage, owner, dates and description', ['sa-name', 'sa-type', 'sa-client', 'sa-stage', 'sa-owner', 'sa-start', 'sa-end', 'sa-desc'].every(k => html.includes(`id="${k}"`)) && /Internal and misc\. project/.test(html));
+const sa = async (o) => { reset(); const v = { name: 'Delta plan', type: 'internal', client: '', stage: 'quote', owner: 'o', start: '10/01/2026', end: '01/31/2027', desc: '', ...o };
+  for (const k of Object.keys(v)) els['#sa-' + k] = { ...mk(), value: v[k] }; await click('sa-save', 'p4'); };
+await sa({ type: 'client' }); check('super: client kind without a client is blocked', !writes.length && /needs a client/.test(toasts[0]));
+await sa({ end: '09/01/2026' }); check('super: end before start is blocked', !writes.length && /before the start/.test(toasts[0]));
+await sa({ start: '10/05/2026' }); check('super: a start off the half-month is blocked', !writes.length && /1st or the 16th/.test(toasts[0]));
+await sa({ end: '01/20/2027' }); check('super: an end off the half-month is blocked', !writes.length && /15th or the last day/.test(toasts[0]));
+await sa({ type: 'client', client: 'k1', name: '  Delta  ' }); check('super: internal to client saves kind, client and trimmed name in one update', writes.length === 1 && writes[0].t === 'projects' && writes[0].op === 'update' && writes[0].row.type === 'client' && writes[0].row.client_id === 'k1' && writes[0].row.name === 'Delta' && writes[0].eq.join() === 'id,p4' && /saved/.test(toasts[0]));
+ann.is_super = false; await sa({ type: 'client', client: 'k1' }); check('super: a plain admin cannot save through this button', !writes.length);
+await click('p-hd', ''); reset();
 await as(olu); html = await page('p1'); check('active project page (owner): one primary, one colour block at most', html.split('<a class="back"').slice(1).every(t => primaries(t) === 1 && colourBlocks(t) <= 1)); // true on every tab
 
 /* ---------- Home ---------- */

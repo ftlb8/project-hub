@@ -118,7 +118,7 @@ await lo(); me = dev; html = pg.home.view(); const w = went(html);
 console.log(w.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|'));
 check('time panel present, titled, with the note', /<h2>Where my time went<\/h2><span class="note">Last 6 months, from your time logs<\/span>/.test(w) && !bad(w));
 const leg = [...w.matchAll(/<span><i style="background:[^"]+"><\/i>([^<]+?) (\d+)%<\/span>/g)].map(m => [m[1], +m[2]]);
-check('legend: four segments in order Client work, Internal projects, General work, Time off', JSON.stringify(leg.map(x => x[0])) === JSON.stringify(['Client work', 'Internal projects', 'General work', 'Time off']));
+check('legend: four segments in order Client work, Internal and misc. projects, General work, Time off', JSON.stringify(leg.map(x => x[0])) === JSON.stringify(['Client work', 'Internal and misc. projects', 'General work', 'Time off']));
 check('legend shares are 76, 11, 9, 4 and add up to 100', JSON.stringify(leg.map(x => x[1])) === '[76,11,9,4]' && Math.abs(leg.reduce((a, x) => a + x[1], 0) - 100) <= 2);
 const bar = w.match(/<div class="t-bar" role="img".*?<\/div>/s)[0], widths = [...bar.matchAll(/style="width:([\d.]+)%;background:([^"]+)"/g)];
 check('stacked bar: four t-seg segments, widths add to 100, palette from My time page in order', widths.length === 4 && Math.abs(widths.reduce((a, m) => a + +m[1], 0) - 100) < 0.001 && widths.map(m => m[2]).join() === 'var(--accent),var(--good),var(--warn),var(--muted)' && count(bar, /class="t-seg"/g) === 4);
@@ -134,7 +134,7 @@ check('time panel: no hours figures or "$"', !/\$|\d\s?h\b|\bhours?\b/i.test(w))
 entries = [E('p1', null, 30), E('p2', null, 10), E(null, 'c1', 60)]; await lo(); html = pg.home.view(); const w2 = went(html);
 check('two clients: two rows, no "Other clients"; segments Client work and General work only, 40% and 60%', count(w2, /class="t-brow h-cl"/g) === 2 && !/Other clients/.test(w2) && />Client work 40%</.test(w2) && />General work 60%</.test(w2) && count(w2, /class="t-seg"/g) === 4);
 entries = [E('p7', null, 10), E(null, 'c2', 10)]; await lo(); const w3 = went(pg.home.view());
-check('no client work: no client list, zero segments left out', !/Client work/.test(w3) && count(w3, /class="t-brow h-cl"/g) === 0 && />Internal projects 50%</.test(w3) && />Time off 50%</.test(w3));
+check('no client work: no client list, zero segments left out', !/Client work/.test(w3) && count(w3, /class="t-brow h-cl"/g) === 0 && />Internal and misc. projects 50%</.test(w3) && />Time off 50%</.test(w3));
 entries = [E('p1', null, 1), E(null, 'c1', 400)]; await lo(); const w4 = went(pg.home.view());
 check('a tiny share shows as "<1%", not 0%', /Client work &lt;1%</.test(w4));
 entries = [E('p1', null, 0, '2026-11-01'), E('p1', null, 50, '2026-04-01')]; await lo(); const w5 = went(pg.home.view());

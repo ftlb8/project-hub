@@ -12,7 +12,7 @@ const seesMoney = () => H.me.access_level !== 'coord';
 const ownerLevel = p => p.can_own ?? ['admin', 'padmin', 'owner'].includes(p.access_level); // other people's exact level is not sent to non-admins
 const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id)
   || !!(H.proj && H.proj.ov()[p.id]); // the database's own answer, which also covers the test user's projects
-const clientName = p => p.type === 'internal' ? 'Internal' : (q.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
+const clientName = p => p.type === 'internal' ? 'Internal and misc.' : (q.clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const r1 = n => Math.round(n * 10) / 10;
 const hrs = n => Math.round(n).toLocaleString('en-US') + ' h';
@@ -180,7 +180,7 @@ const payloadOf = d => ({ mode: d.mode, project_id: d.project_id, name: d.name, 
 function viewHome() {
   const M = seesMoney(), list = q.projects.filter(p => p.stage === 'quote' && mine(p));
   return `<div class="row spread"><div><h1>Quotes</h1><p class="sub">Start a new quote, or pick up one that is still open. Nothing is saved until you choose Save, and you can cancel at any time.</p></div>
-    <div class="row" style="gap:6px"><button data-act="q-new" data-t="internal">Plan an internal project</button><button class="primary" data-act="q-new">Start a new quote</button></div></div>
+    <div class="row" style="gap:6px"><button data-act="q-new" data-t="internal">Plan an internal or misc. project</button><button class="primary" data-act="q-new">Start a new quote</button></div></div>
   <div class="panel ${list.length ? 'warn' : ''}"><div class="hd"><h2>Open quotes</h2><span class="cnt">${list.length}</span></div><div class="scroll"><table>
     <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
     ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
@@ -202,7 +202,7 @@ function staffOpts(l) {
 function viewBuilder() {
   const d = draft, m = d.mode, M = seesMoney(), int = d.type === 'internal', per = periods(d), locked = m === 'reforecast' || m === 'correct', T = today();
   d._drawn = { start: d.start, end: d.end };
-  const title = { new: int ? 'Plan an internal project' : 'Start a new quote', revise: 'Revise quote: ', reforecast: 'Reforecast: ', correct: 'Correct original budget: ' }[m] + (m === 'new' ? '' : esc(d.name));
+  const title = { new: int ? 'Plan an internal or misc. project' : 'Start a new quote', revise: 'Revise quote: ', reforecast: 'Reforecast: ', correct: 'Correct original budget: ' }[m] + (m === 'new' ? '' : esc(d.name));
   const sub = { new: 'Add the people, their hours and the costs, then spread the hours by half-month at the bottom.' + (M ? ' The price and margin update as you type.' : ' The owner you name sets the price.'),
     revise: 'The project is still a quote, so the quote and the price are open. Each save is kept as a version.',
     reforecast: 'The signed price and the original budget stay as they are. This saves a new version beside them, at today’s cost rates.',
@@ -219,7 +219,7 @@ function viewBuilder() {
   <div class="cols"><div class="stack">
     <div class="panel" id="qs-project"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
       <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook" ${SL}></label>
-      <label class="f">Kind<select id="b-type" data-k="type" ${m === 'new' ? '' : 'disabled'}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal project (no client, no price)</option></select></label>
+      <label class="f">Kind<select id="b-type" data-k="type" ${m === 'new' ? '' : 'disabled'}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal and misc. project (no price)</option></select></label>
       ${int ? '' : `<label class="f">Client<select id="b-client" data-k="client" ${m === 'new' ? '' : 'disabled'}><option value="" ${d.client ? '' : 'selected'}>Choose a client…</option>${q.clients.map(x => `<option value="${x.id}" ${d.client === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${m === 'new' ? `<option value="__new" ${d.client === '__new' ? 'selected' : ''}>+ Add a new client…</option>` : ''}</select></label>${d.client === '__new' ? `<label class="f">New client name<input id="b-newclient" data-k="newClient" value="${esc(d.newClient || '')}" placeholder="Client name"></label>` : ''}`}
       <label class="f">Owner<select id="b-owner" data-k="owner" ${(M || m === 'new') && !S ? '' : 'disabled'}><option value="" ${d.owner ? '' : 'selected'}>Choose an owner…</option>${owners.map(x => `<option value="${x.id}" ${d.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="f">Start${dateField('b-start', 'data-k="start"', d.start)}</label>

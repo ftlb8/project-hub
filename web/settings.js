@@ -29,7 +29,7 @@ function remindersPanel() {
     <p class="note" style="margin:0">${lastRun ? 'Last run or test: ' + new Date(lastRun.ran_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ', ' + (+lastRun.sent) + ' sent' + (probs.length ? '. Problems: ' + probs.map(x => esc((x.name ? x.name + ': ' : '') + (x.problem || ''))).join('; ') : '') : 'Nothing has been sent yet.'}</p></div></div>`;
 }
 /* ---------- measured overhead: what the time logs say, next to the rate in use ---------- */
-const KINDS = [['client', 'Client projects'], ['internal', 'Internal projects'], ['general', 'General work'], ['time_off', 'Time off']];
+const KINDS = [['client', 'Client projects'], ['internal', 'Internal and misc. projects'], ['general', 'General work'], ['time_off', 'Time off']];
 const h1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US') + ' h';
 function measuredPanel() {
   const head = '<div class="panel"><div class="hd"><h2>Measured overhead from time logs</h2><span class="note">For comparison only. Nothing changes automatically</span></div>';

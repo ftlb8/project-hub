@@ -44,8 +44,8 @@ const kinds = h => [...h.matchAll(/<button data-act="p-kind" data-v="(\w+)" aria
 const kclick = async v => { const t = { tagName: 'BUTTON', dataset: { act: 'p-kind', v } }; for (const f of listeners.click) await f({ target: { closest: () => t } }); };
 me = people[0]; await pg.projects.load(); await click('all'); h = pg.projects.view();
 const bands = h => [...h.matchAll(/<tr class="grp"><td colspan="\d">([^<]*)</g)].map(m => m[1]);
-check('kind chips: All kinds (pressed), Client, Internal, Products', JSON.stringify(kinds(h)) === JSON.stringify([['all', 'true', 'All kinds'], ['client', 'false', 'Client'], ['internal', 'false', 'Internal'], ['product', 'false', 'Products']]));
-check('all kinds: client projects first under their band, internal last under its band', JSON.stringify(bands(h)) === JSON.stringify(['Client projects', 'Internal projects']) && names(h).at(-1) === 'p9' && h.indexOf('Internal projects') > h.indexOf('data-v="p8"'));
+check('kind chips: All kinds (pressed), Client, Internal and misc., Products', JSON.stringify(kinds(h)) === JSON.stringify([['all', 'true', 'All kinds'], ['client', 'false', 'Client'], ['internal', 'false', 'Internal and misc.'], ['product', 'false', 'Products']]));
+check('all kinds: client projects first under their band, internal last under its band', JSON.stringify(bands(h)) === JSON.stringify(['Client projects', 'Internal and misc. projects']) && names(h).at(-1) === 'p9' && h.indexOf('Internal and misc. projects') > h.indexOf('data-v="p8"'));
 await kclick('internal'); h = pg.projects.view();
 check('Internal: only the internal project, no bands', JSON.stringify(names(h)) === JSON.stringify(['p9']) && !bands(h).length && kinds(h).find(c => c[0] === 'internal')[1] === 'true');
 await kclick('client'); h = pg.projects.view();

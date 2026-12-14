@@ -7,7 +7,7 @@ const PAGE = 1000; // the API returns at most 1000 rows a call
 const D = { cats: [], logs: [], entries: [], from: null, to: null }; // D.from/D.to: the range D.logs and D.entries hold
 const S = { from: null, to: null, view: 'project', token: 0 };
 const NARROW = '<span class="mut">–</span>';
-const ORDER = ['Client projects', 'Internal projects', 'General work', 'Time off'];
+const ORDER = ['Client projects', 'Internal and misc. projects', 'General work', 'Time off'];
 
 /* ---------- helpers ---------- */
 const fmt = n => String(Math.round((+n || 0) * 10) / 10);
@@ -46,7 +46,7 @@ const rangeList = () => periodList().filter(p => p >= S.from && p <= S.to);
 
 /* ---------- target grouping (same rules as Team time) ---------- */
 function groupOf(key) {
-  if (key[0] === 'p') { const p = projOf(key.slice(2)); return p ? (p.type === 'internal' ? 'Internal projects' : 'Client projects') : 'General work'; }
+  if (key[0] === 'p') { const p = projOf(key.slice(2)); return p ? (p.type === 'internal' ? 'Internal and misc. projects' : 'Client projects') : 'General work'; }
   const c = catOf(key.slice(2)); return c && c.type === 'time_off' ? 'Time off' : 'General work';
 }
 function nameOf(key) { const x = key[0] === 'p' ? projOf(key.slice(2)) : catOf(key.slice(2)); return x ? x.name : 'Removed target'; }
@@ -127,7 +127,7 @@ function tableProject(m) {
 }
 function tablePerson(m) {
   const rows = byPerson(m), n = m.list.length, g = (t, k) => t.g[k] || 0;
-  const head = '<tr><th>Person</th><th class="n">Client projects</th><th class="n">Internal projects</th><th class="n">General work</th><th class="n">Time off</th><th class="n">Total</th><th class="n">On client projects</th><th class="n">Periods logged</th></tr>';
+  const head = '<tr><th>Person</th><th class="n">Client projects</th><th class="n">Internal and misc. projects</th><th class="n">General work</th><th class="n">Time off</th><th class="n">Total</th><th class="n">On client projects</th><th class="n">Periods logged</th></tr>';
   const body = rows.map(t => `<tr><td>${esc(t.name)}</td>${ORDER.map(k => `<td class="n">${hrs(g(t, k))}</td>`).join('')}<td class="n"><b>${fmt(t.total)}</b></td><td class="n">${percent(clientShare(g(t, 'Client projects'), t.total - g(t, 'Time off')))}</td><td class="n">${t.logged.size} of ${t.expected}</td></tr>`).join('');
   const foot = `<tr class="total"><td>Total</td>${ORDER.map(k => `<td class="n">${hrs(sum(rows, t => g(t, k)))}</td>`).join('')}<td class="n">${fmt(m.total)}</td><td class="n">${percent(clientShare(m.client, m.worked))}</td><td class="n">${m.logs.length} ${m.logs.length === 1 ? 'log' : 'logs'}</td></tr>`;
   return `<table class="stick tc6"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
@@ -162,7 +162,7 @@ function csvRows() { // the table currently shown, as arrays of [value, isText]
     return out;
   }
   const rows = byPerson(m), g = (r, k) => r.g[k] || 0;
-  const out = [t('Person', 'Client projects', 'Internal projects', 'General work', 'Time off', 'Total', 'On client projects (%)', 'Periods logged', 'Periods expected')];
+  const out = [t('Person', 'Client projects', 'Internal and misc. projects', 'General work', 'Time off', 'Total', 'On client projects (%)', 'Periods logged', 'Periods expected')];
   for (const r of rows) out.push([...t(r.name), ...n(...ORDER.map(k => num(g(r, k))), num(r.total), pct1(clientShare(g(r, 'Client projects'), r.total - g(r, 'Time off'))), r.logged.size, r.expected)]);
   out.push([...t('Total'), ...n(...ORDER.map(k => num(sum(rows, r => g(r, k)))), num(m.total), pct1(clientShare(m.client, m.worked)), m.logs.length, '')]);
   return out;
