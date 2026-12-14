@@ -232,7 +232,7 @@ function viewProject(id) {
   let actions = '', decide = '';
   if (p.stage === 'quote') { actions = `<button ${m ? '' : 'class="primary"'} data-act="p-edit" data-m="revise" data-v="${id}">${!m ? 'Revise hours and costs' : int ? 'Revise plan' : 'Revise quote'}</button>`;
     if (m) decide = `<div class="panel" id="decide"><div class="hd"><h2>${int ? 'Decision' : 'When the client decides'}</h2><span class="note">${int ? 'Approving starts the project with the plan as it stands' : 'Winning turns the quote into a project, with the main scenario as its budget'}</span></div>
-      <div class="bd row" style="align-items:flex-end;gap:12px">${int ? '' : `<label class="f">Signed price<input id="signed-price" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(Math.round(price / 100) * 100)}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract<input id="sign-url" type="text" inputmode="url" autocomplete="off" required placeholder="Paste the Drive or Dropbox link" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`}
+      <div class="bd row" style="align-items:flex-end;gap:12px">${int ? '' : `<label class="f">Signed price<input id="signed-price" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(Math.round(price / 100) * 100)}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract (optional)<input id="sign-url" type="text" inputmode="url" autocomplete="off" placeholder="Paste the Drive or Dropbox link, or add it later" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`}
         <button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button></div></div>`; }
   if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}`;
   const prog = gname(p.programme_id), ed = hdEdit === id && H.seesAll(), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
@@ -409,15 +409,15 @@ document.addEventListener('click', async e => {
   else if (a === 'p-stage') {
     const p = D().projects.find(x => x.id === v), sp = $('#signed-price'), price = sp && H.num(sp.value) > 0 ? H.num(sp.value) : null;
     let res;
-    if (o === 'won') { // signing: a client project needs the link to the signed contract and the signing date, checked here before the call
+    if (o === 'won') { // signing: a client project needs the signing date; the contract link is optional, but if given it must be a web link
       const int = p && p.type === 'internal', url = int ? null : ($('#sign-url').value || '').trim(), on = int ? null : parseUS($('#sign-on').value);
       const stop = (id, msg) => { toast(msg); const el = $('#' + id); if (el) { if (el.classList) el.classList.add('bad'); el.focus(); } };
       if (!int) {
-        if (!/^https?:\/\//i.test(url)) return stop('sign-url', url ? 'The contract link must start with http:// or https://' : 'Add the link to the signed contract first. Paste the Drive or Dropbox link');
+        if (url && !/^https?:\/\//i.test(url)) return stop('sign-url', 'The contract link must start with http:// or https://');
         if (!on) return stop('sign-on', 'Enter the signing date as MM/DD/YYYY');
         if (on > today()) return stop('sign-on', 'The signing date cannot be in the future');
       }
-      res = await sb.rpc('sign_project', { p_project: v, p_signed_price: price, p_contract_url: url, p_signed_on: on });
+      res = await sb.rpc('sign_project', { p_project: v, p_signed_price: price, p_contract_url: url || null, p_signed_on: on });
     } else res = await sb.rpc('set_stage', { p_project: v, p_action: o });
     if (res.error) return fail('Could not change the stage', res.error);
     toast({ won: 'Marked as won. Budget and price are now fixed', lost: 'Closed', completed: 'Marked as completed' }[o]); await refresh(v);

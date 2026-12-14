@@ -164,12 +164,13 @@ reset(); await fire('change', { dataset: { paydel: 'y2' }, value: '' }); check('
 
 /* ---------- signing ---------- */
 await as(ann); html = await page('p3');
-check('sign: client quote shows the contract link field (required, placeholder) and Signed on with today, next to Signed price', /Signed price/.test(html) && /id="sign-url"[^>]*required placeholder="Paste the Drive or Dropbox link" value="https:\/\/example.com\/c"/.test(html) && /Signed on<span class="dt"><input id="sign-on"[^>]*value="11\/28\/2026"/.test(html) && /data-for="sign-on"/.test(html));
+check('sign: client quote shows the contract link field (optional, placeholder) and Signed on with today, next to Signed price', /Signed price/.test(html) && /Link to the signed contract \(optional\)<input id="sign-url"[^>]*placeholder="Paste the Drive or Dropbox link, or add it later" value="https:\/\/example.com\/c"/.test(html) && !/id="sign-url"[^>]*required/.test(html) && /Signed on<span class="dt"><input id="sign-on"[^>]*value="11\/28\/2026"/.test(html) && /data-for="sign-on"/.test(html));
 check('sign: the signed price comes before the link and the date, the won button after', html.indexOf('signed-price') < html.indexOf('sign-url') && html.indexOf('sign-url') < html.indexOf('sign-on') && html.indexOf('sign-on') < html.indexOf('data-o="won"'));
 check('sign: quote page has one primary button and at most one colour block', primaries(html) === 1 && colourBlocks(html) <= 1);
 tables.project_money = {}; await as(ann); html = await page('p3'); check('sign: no stored link means an empty field', /id="sign-url"[^>]*value=""/.test(html)); tables.project_money = { contract_url: 'https://example.com/c' }; await as(ann); await page('p3');
 const won = async (url, on, price) => { reset(); els['#sign-url'] = { ...mk(), value: url }; els['#sign-on'] = { ...mk(), value: on }; els['#signed-price'] = { ...mk(), value: price == null ? '' : String(price) }; await click('p-stage', 'p3', { o: 'won' }); };
-await won('', '11/20/2026', 42000); check('sign: missing link is blocked, message, focus on the field, nothing sent', !calls().length && /link to the signed contract/.test(toasts[0]) && els['#sign-url'].focused === true);
+await won('', '11/20/2026', 42000); check('sign: no link is allowed and sends null', calls().length === 1 && calls()[0].n === 'sign_project' && calls()[0].args.p_contract_url === null && calls()[0].args.p_signed_on === '2026-11-20' && /Marked as won/.test(toasts[0]));
+await won('   ', '11/20/2026'); check('sign: a blank link counts as no link', calls().length === 1 && calls()[0].args.p_contract_url === null);
 await won('dropbox.com/x', '11/20/2026'); check('sign: link without http:// or https:// is blocked', !calls().length && /http:\/\/ or https:\/\//.test(toasts[0]) && els['#sign-url'].focused);
 await won('https://x.example/c', 'soon'); check('sign: a bad date is blocked and focused', !calls().length && /MM\/DD\/YYYY/.test(toasts[0]) && els['#sign-on'].focused);
 await won('https://x.example/c', '12/01/2026'); check('sign: a future date is blocked', !calls().length && /future/.test(toasts[0]));
