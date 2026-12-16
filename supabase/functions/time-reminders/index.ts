@@ -15,13 +15,15 @@ async function slack(method: string, token: string, params: Record<string, strin
   return await r.json();
 }
 
-type Item = { kind: "open" | "late"; period_start: string; label: string; due_by: string };
+type Item = { kind: "open" | "late"; period_start: string; label: string; due_by: string; again?: boolean };
 function message(name: string, items: Item[]) {
   const first = name.split(" ")[0], late = items.filter((i) => i.kind === "late"), open = items.filter((i) => i.kind === "open");
   const lines = ["Hi " + first + ","];
   if (late.length === 1) lines.push("Your time log for *" + late[0].label + "* is late. It was due " + late[0].due_by + ".");
   if (late.length > 1) lines.push("Your time logs for these half-months are late:\n" + late.map((i) => "• *" + i.label + "* (was due " + i.due_by + ")").join("\n"));
-  for (const i of open) lines.push("The half-month *" + i.label + "* has closed. Please log your time by " + i.due_by + ".");
+  for (const i of open) lines.push(i.again
+    ? "A reminder: your time for the half-month *" + i.label + "* is not logged yet. It is due " + i.due_by + "."
+    : "The half-month *" + i.label + "* has closed. Please log your time by " + i.due_by + ".");
   lines.push("It takes a couple of minutes: <" + HUB_URL + "|open My time in Meticulus>");
   return lines.join("\n");
 }
