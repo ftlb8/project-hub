@@ -60,6 +60,24 @@ const tot = pl => { const h = (pl.staff || []).reduce((a, l) => a + (+l.hours ||
     sp = h * 170, sc = h * 80, ind = +(pl.indirect_pct || .1), budget = (sp + pro + mk) * (1 + ind), sug = budget * (1 + (+pl.adjustment_pct || 0)), price = +pl.target_price || sug, oh = sc * .3 + (pro + mk) * .1, own = sc + pro + mk + oh;
   return { hours: h, pro, markup: mk, pass: 0, rates_as_of: '2026-12-04', staff_price: sp, staff_cost: sc, indirect: (sp + pro + mk) * ind, budget, suggested: sug, price, overhead: oh, own, margin: price - own }; };
 const mainPl = () => ({ staff: T.staff_lines.filter(l => l.version_id === T.budget_versions.find(v => v.is_current).id), pro: T.pro_lines, costs: T.cost_lines, indirect_pct: T.project_money[0].indirect_pct, adjustment_pct: T.project_money[0].adjustment_pct, target_price: T.project_money[0].target_price });
+// Made-up logged time for Reports and Team time: half-months from Jun 2026, a few projects and categories, hours from a fixed pseudo-random sequence.
+T.people.push(...[['e', 'Ines Moreau', 'coord', 't1'], ['f', 'Kofi Mensah', 'time', 't2'], ['g', 'Lena Fischer', 'time', 't3']].map(([id, name, access_level, team_id]) => ({ id, name, access_level, team_id, email: id + '@example.org', kind: 'Employee', project_share: 0.8, weekly_hours: 40, start_date: '2025-01-01' })));
+T.clients.push({ id: 'c2', name: 'Riverbend Foundation', type: 'client', created_by: 'a' }, { id: 'c3', name: 'Northwind Labs', type: 'client', created_by: 'a' });
+T.projects.push(...[['P-010', 'Riverbend: Climate Questions 2026', 'client', 'c2'], ['P-011', 'Northwind: Supply Chain Signals', 'client', 'c3'], ['P-012', 'Harbour Authority: Freight Index', 'client', 'c1'],
+  ['P-013', 'Northwind: Model Evaluation', 'client', 'c3'], ['P-014', 'Riverbend: Rapid Response Run 2', 'client', 'c2'], ['P-015', 'Website and tools', 'internal', null], ['P-016', 'Forecasting tournament', 'internal', null]]
+  .map(([code, name, type, client_id], i) => ({ id: 'aaaaaaaa-0000-4000-8000-0000000001' + String(i).padStart(2, '0'), code, name, type, client_id, stage: 'active', owner_id: 'a', start_date: '2026-05-01', end_date: '2027-06-30', created_at: '2026-05-01T00:00:00Z' })));
+T.time_categories = [['k1', 'Administration', 'general'], ['k2', 'Hiring and onboarding', 'general'], ['k3', 'Learning', 'general'], ['k4', 'Vacation', 'time_off'], ['k5', 'Sick leave', 'time_off']].map(([id, name, type], i) => ({ id, name, type, active: true, sort: i }));
+{ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const work = T.projects.filter(p => p.stage === 'active').map(p => p.id), who = ['a', 'o', 'b', 'd', 'e', 'f', 'g'];
+  const pOf = n => { const y = Math.floor(n / 24), r = n % 24; return y + '-' + String(Math.floor(r / 2) + 1).padStart(2, '0') + '-' + (r % 2 ? '16' : '01'); };
+  T.time_logs = []; T.time_entries = []; let id = 0;
+  for (let n = 2026 * 24 + 10; n < 2026 * 24 + 22; n++) for (const [i, pid] of who.entries()) {
+    const p = pOf(n); if (rnd() < 0.08) continue; T.time_logs.push({ id: 'tl' + id, person_id: pid, period_start: p, unit: 'hours' });
+    let left = 84; const picks = [work[i % work.length], work[(i * 3 + 1) % work.length], work[(i + n) % work.length]];
+    for (const [j, proj] of picks.entries()) { const h = Math.round((j === 0 ? 28 : 12) + rnd() * 18); left -= h; T.time_entries.push({ id: 'te' + (id++), person_id: pid, period_start: p, project_id: proj, category_id: null, hours: h }); }
+    T.time_entries.push({ id: 'te' + (id++), person_id: pid, period_start: p, project_id: null, category_id: 'k' + (1 + (i + n) % 3), hours: Math.max(2, Math.round(left * 0.5)) });
+    if (rnd() < 0.2) T.time_entries.push({ id: 'te' + (id++), person_id: pid, period_start: p, project_id: null, category_id: rnd() < 0.7 ? 'k4' : 'k5', hours: 8 * Math.ceil(rnd() * 3) });
+  } }
 // ?as=o signs in as another sample person, ?level=time gives that person another access level
 // (kept for the tab in sessionStorage, because the app drops the query string when it tidies the address)
 const QS = new URLSearchParams(location.search); if (QS.has('as')) { sessionStorage.setItem('pv-as', QS.get('as')); sessionStorage.setItem('pv-level', QS.get('level') || ''); }

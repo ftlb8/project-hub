@@ -77,6 +77,35 @@ await clickOn('rp-view', 'project'); csv = await csvOf();
 check('csv project: file name', clicked[0].download === 'hub-time-by-project-2026-10-16-to-2026-11-01.csv');
 check('csv project: text', csv === '﻿' + ['Group,Project or category,"Oct 16–31, 2026","Nov 1–15, 2026",Total,Share of all hours (%)', 'Client projects,Alpha,40,62,102,61.4', 'Internal and misc. projects,Hub,20,10,30,18.1', 'General work,Admin,10,6,16,9.6', 'Time off,Vacation,10,8,18,10.8', 'Total,,80,86,166,100'].join('\r\n') + '\r\n');
 
+// charts and filters
+const onChangeAll = ev => onChange(ev);
+const tick = (attr, value, checked) => onChangeAll({ target: { dataset: attr, value, checked } });
+html = pg.view();
+check('project chart: a bar per project, longest first, coloured by type of work', /<div class="panel rc">/.test(html) && /class="rc-name" title="Alpha">Alpha</.test(html) && html.indexOf('title="Alpha"') < html.indexOf('title="Hub"') && /data-tip="Alpha\nClient projects: 102 h · 100%"/.test(html) && /Client projects <b>102 h<\/b>/.test(html));
+check('pickers: All people, All projects, no reset', />All people</.test(html) && />All projects</.test(html) && !/rp-reset/.test(html));
+await clickOn('rp-open', 'people'); html = pg.view();
+check('people list: open, one row per person with hours, Only buttons', /class="rp-pop" data-pop="people"/.test(html) && count(html, /data-rp-item="people"/g) === 3 && count(html, /data-act="rp-only"/g) === 3);
+tick({ rpItem: 'people' }, 'b', false); html = pg.view();
+check('untick Bea: 2 people, totals without her (166 - 58 = 108)', />2 people</.test(html) && /<b>108 h<\/b>/.test(html) && /rp-reset/.test(html) && /from 2 people/.test(html));
+const onlyBtn = { dataset: { act: 'rp-only', v: 'people', k: 'c' } }; onClick({ target: { closest: s => s === '.rp-pick' ? {} : onlyBtn } }); html = pg.view();
+check('Only Chen: named in the picker, 18 h', />Chen Wu</.test(html) && /<b>18 h<\/b>/.test(html));
+await clickOn('rp-all', 'people'); await clickOn('rp-open', 'targets'); html = pg.view();
+check('Select all people again; projects list grouped', />All people</.test(html) && /data-rp-grp="targets" data-v="Client projects"/.test(html) && /data-rp-grp="targets" data-v="Time off"/.test(html));
+tick({ rpGrp: 'targets', v: 'Time off' }, undefined, false); html = pg.view();
+check('untick the Time off group: 148 h, People tile', /<b>148 h<\/b>/.test(html) && /<span>People<\/span><b>3<\/b>/.test(html) && !/title="Vacation"/.test(html));
+await clickOn('rp-none', 'targets'); html = pg.view();
+check('Clear projects: says nothing matches, no table', /Nothing logged matches the people and projects picked/.test(html) && !/<table/.test(html));
+await clickOn('rp-reset'); await clickOn('rp-view', 'time'); html = pg.view(); t = rows(html);
+check('over time: a column per half-month, table by type of work', count(html, /class="rc-col"/g) === 2 && t[0].cells[0] === 'Type of work' && t.find(r => r.cells[0] === 'Client projects').cells.join('|') === 'Client projects|40|62|102|61%');
+await clickOn('rp-split', 'person'); html = pg.view(); t = rows(html);
+check('over time by person: rows are people', t.slice(1, -1).map(r => r.cells[0]).join('|') === 'Ann Admin|Bea &quot;B&quot; Novak, Jr.|Chen Wu' && t[1].cells.join('|') === 'Ann Admin|50|40|90|54%');
+csv = await csvOf();
+check('csv over time by person', clicked[0].download === 'hub-time-over-time-by-person-2026-10-16-to-2026-11-01.csv' && csv.includes('Ann Admin,50,40,90,54.2\r\n') && csv.endsWith('Total,80,86,166,100\r\n'));
+await clickOn('rp-split', 'project'); html = pg.view();
+check('over time by project: the project table', /Project or category/.test(html) && /Alpha/.test(html));
+await clickOn('rp-view', 'project'); html = pg.view();
+check('back to by project: split falls back to type of work', /data-v="group" aria-pressed="true"/.test(html) && bad(html) === 'ok');
+
 // range changes: same range does not refetch, a new one does
 calls.length = 0; rendered = 0;
 await pick('rpTo', '2026-11-01'); check('same range: no fetch, re-render', calls.length === 0 && rendered === 1);
