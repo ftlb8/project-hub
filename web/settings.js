@@ -17,14 +17,14 @@ async function load() {
 }
 /* ---------- Slack reminders: off until an admin turns them on, with a one-person trial first ---------- */
 function remindersPanel() {
-  const on = !!H.settings.time_reminders_on, test = typeof H.settings.time_reminders_test_email === 'string' ? H.settings.time_reminders_test_email : '', every = +H.settings.time_remind_every_days || 3;
+  const on = !!H.settings.time_reminders_on, test = typeof H.settings.time_reminders_test_email === 'string' ? H.settings.time_reminders_test_email : '', every = +H.settings.time_remind_every_days || 7;
   const probs = lastRun && Array.isArray(lastRun.problems) ? lastRun.problems : [];
   const state = test ? 'Trial: only ' + esc(test) + ' gets reminders' : on ? 'On for everyone' : 'Off';
   return `<div class="panel"><div class="hd"><h2>Slack reminders</h2><span class="note keep">${state}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
     <label class="f">Reminders<select data-rem="time_reminders_on"><option value="false" ${on ? '' : 'selected'}>Off</option><option value="true" ${on ? 'selected' : ''}>On for everyone</option></select></label>
     <label class="f wide">Try on one person first (their email)<input type="email" data-rem="time_reminders_test_email" value="${esc(test)}" placeholder="name@metaculus.com"></label>
     <label class="f">Repeat a reminder every (days)<input type="number" min="1" step="1" data-rem="time_remind_every_days" value="${every}"></label></div>
-    <p class="note" style="margin:0">Direct messages from the Meticulus app in Slack, checked on weekdays at 15:00 UTC. A person gets a message when a half-month closes (on the 1st and the 16th, or the next weekday) and they have not logged it, repeated every few days (the number above) until it is logged, and worded as late once the due date has passed. While a trial email is filled in, only that person gets messages, whatever the switch says. Clear it to use the switch.</p>
+    <p class="note" style="margin:0">Direct messages from the Meticulus app in Slack, checked on weekdays at 15:00 UTC. A person gets a message the day after a half-month closes (the 1st or the 16th, or the next weekday) if they have not logged it. After that, at most one message every few days (the number above, 7 = weekly) while they still have any half-month not logged. Each message lists every half-month they still owe, marked late once its due date has passed. While a trial email is filled in, only that person gets messages, whatever the switch says. Clear it to use the switch.</p>
     <div class="row"><button data-act="rem-test">Send me a test message</button><span class="note">Sends one Slack message to you only, to check the connection</span></div>
     <p class="note" style="margin:0">${lastRun ? 'Last run or test: ' + new Date(lastRun.ran_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ', ' + (+lastRun.sent) + ' sent' + (probs.length ? '. Problems: ' + probs.map(x => esc((x.name ? x.name + ': ' : '') + (x.problem || ''))).join('; ') : '') : 'Nothing has been sent yet.'}</p></div></div>`;
 }
@@ -62,7 +62,7 @@ H.pages.settings = { load, view };
 document.addEventListener('change', async e => {
   const t = e.target, rk = t.dataset.rem;
   if (rk) {
-    const v = rk === 'time_reminders_on' ? t.value === 'true' : rk === 'time_reminders_test_email' ? t.value.trim().toLowerCase() : Math.max(1, Math.round(+t.value || 3));
+    const v = rk === 'time_reminders_on' ? t.value === 'true' : rk === 'time_reminders_test_email' ? t.value.trim().toLowerCase() : Math.max(1, Math.round(+t.value || 7));
     if (rk === 'time_reminders_on' && v && !H.settings.time_reminders_test_email && !confirm('Turn reminders on for everyone? From the next weekday run, each person who has not logged a closed half-month gets a Slack message.')) { H.render(); return; }
     const { error } = await sb.from('settings').upsert({ key: rk, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
     toast('Saved'); await H.reloadAll(); H.render(); return;
