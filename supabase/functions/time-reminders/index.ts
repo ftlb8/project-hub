@@ -24,7 +24,7 @@ function message(name: string, items: Item[]) {
   for (const i of open) lines.push(i.again
     ? "A reminder: your time for the half-month *" + i.label + "* is not logged yet. It is due " + i.due_by + "."
     : "The half-month *" + i.label + "* has closed. Please log your time by " + i.due_by + ".");
-  lines.push("It takes a couple of minutes: <" + HUB_URL + "|open My time in Meticulus>");
+  lines.push("<" + HUB_URL + "|Open My time in Meticulus>");
   return lines.join("\n");
 }
 
