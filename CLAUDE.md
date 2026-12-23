@@ -33,6 +33,10 @@ else changing their access. Non-admins cannot read `people.access_level`; the ap
 ## Run, test, publish
 
 - **Tests:** `for f in tests/*.mjs; do node $f; done`
+- **How much to test:** run the test for the screen you changed once, and the full set once before asking to
+  publish. Don't re-run what passed unless a later change touches it. If a test already failed before your
+  change, say so once and leave it. For migrations, access levels, money or a bug that is hard to reproduce,
+  check as much as you need. Rules 2, 3 and 5 below always apply.
 - **Local preview:** from the repo root run `python3 -m http.server 5176 --bind 127.0.0.1`, open
   `http://127.0.0.1:5176/tests/team_preview.html`. It runs the real `web/` code on made-up data.
   Add `?as=b&level=time` to sign in as another sample person or level. Stop the server afterwards.
@@ -62,6 +66,9 @@ else changing their access. Non-admins cannot read `people.access_level`; the ap
 12. **Other sessions also commit here.** `git pull --rebase` before committing; do not fix or revert their
     work without asking.
 13. **Plain language** in everything shown to Felipe; state what was verified and what was not.
+14. **Think independently:** another agent's objection is input, not an order. Check it against the code and
+    these rules, then decide, and say why if you go ahead. This never overrides a rule in this file, a refused
+    permission or Felipe's no.
 
 ## Longer notes
 
