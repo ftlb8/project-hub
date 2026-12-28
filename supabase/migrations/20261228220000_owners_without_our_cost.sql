@@ -10,6 +10,25 @@ $$;
 revoke execute on function private.sees_cost() from public, anon;
 grant execute on function private.sees_cost() to authenticated, service_role;
 
+-- A project admin picked in Settings sees a total cost and a margin worked out at one average cost rate for everybody.
+-- Hours times that rate says nothing about what any one person costs. The rate is typed in by an admin and never follows
+-- the pay records by itself: if it did, its moves could give a person's pay away. Not picked, or no rate set: no cost at all.
+create function private.average_cost() returns numeric language sql stable security definer set search_path = '' as $$
+  select case when private.level() = 'padmin'
+    and exists (select 1 from public.settings v where v.key = 'average_cost_viewer' and v.value #>> '{}' = private.me()::text)
+    then (select nullif((r.value #>> '{}')::numeric, 0) from public.settings r where r.key = 'average_cost_rate') end
+$$;
+revoke execute on function private.average_cost() from public, anon, authenticated;
+-- The totals of a quote or a saved budget again, with every staff hour at the average rate.
+create function private.at_average_cost(t jsonb, avg_rate numeric, internal boolean, ohs numeric, oho numeric) returns jsonb language sql immutable set search_path = '' as $$
+  select case when not t ? 'budget' then t else t || jsonb_build_object('staff_cost', round(x.sc, 2), 'overhead', round(x.oh, 2), 'own', round(x.sc + x.oth + x.oh + x.pass, 2))
+      || case when internal then jsonb_build_object('staff_price', round(x.sc, 2), 'budget', round(x.sc + x.oth + x.pass, 2), 'suggested', round(x.sc + x.oth + x.pass, 2)) else '{}'::jsonb end
+      || case when t ? 'price' then jsonb_build_object('margin', round((t ->> 'price')::numeric - (x.sc + x.oth + x.oh + x.pass), 2), 'average_cost', true) else '{}'::jsonb end end
+  from (select y.*, case when internal then 0 else y.sc * coalesce(ohs, 0) + y.oth * coalesce(oho, 0) end as oh from (
+    select (t ->> 'hours')::numeric * avg_rate as sc, (t ->> 'pro')::numeric + (t ->> 'markup')::numeric as oth, (t ->> 'pass')::numeric as pass) y) x
+$$;
+revoke execute on function private.at_average_cost(jsonb, numeric, boolean, numeric, numeric) from public, anon, authenticated;
+
 -- Totals of a quote with everything that shows our cost taken out.
 create function private.without_cost(t jsonb) returns jsonb language sql immutable set search_path = '' as $$
   select case when not t ? 'budget' then t
@@ -18,6 +37,13 @@ create function private.without_cost(t jsonb) returns jsonb language sql immutab
       || jsonb_build_object('margin', (t ->> 'price')::numeric - (t ->> 'budget')::numeric) end
 $$;
 revoke execute on function private.without_cost(jsonb) from public, anon, authenticated;
+-- What the caller may see of the full totals of a quote: all of it, the average-rate version, or no cost.
+create function private.cut_totals(t jsonb) returns jsonb language sql stable security definer set search_path = '' as $$
+  select case when private.sees_cost() then t
+    when private.average_cost() is not null then private.at_average_cost(t, private.average_cost(), coalesce((t ->> 'internal')::boolean, false), (t ->> 'oh_staff_pct')::numeric, (t ->> 'oh_other_pct')::numeric)
+    else private.without_cost(t) end
+$$;
+revoke execute on function private.cut_totals(jsonb) from public, anon, authenticated;
 
 -- 1. The quote editor. The full totals stay inside the database; what is sent out is cut to the caller's level.
 create function private.budget_preview(payload jsonb) returns jsonb language plpgsql stable security definer set search_path = '' as $$
@@ -83,7 +109,7 @@ begin
 end $$;
 revoke execute on function private.budget_preview(jsonb) from public, anon, authenticated;
 create or replace function public.preview_budget(payload jsonb) returns jsonb language sql stable security definer set search_path = '' as $$
-  select case when private.sees_cost() then t else private.without_cost(t) end from private.budget_preview(payload) t
+  select private.cut_totals(private.budget_preview(payload))
 $$;
 
 -- 2. Scenarios. The frozen totals are always saved whole, whoever wins or loses the quote.
@@ -113,7 +139,7 @@ begin
     out := out || jsonb_build_object('id', s.id, 'totals', case
       when p.stage = 'quote' then public.preview_budget(s.scope || coalesce(s.money, '{}'::jsonb) || base)
       when private.sees_cost() then coalesce(s.frozen, '{}'::jsonb)
-      when money then private.without_cost(coalesce(s.frozen, '{}'::jsonb) || jsonb_build_object('internal', p.type = 'internal'))
+      when money then private.cut_totals(coalesce(s.frozen, '{}'::jsonb) || jsonb_build_object('internal', p.type = 'internal'))
       else coalesce(s.frozen, '{}'::jsonb) - array['staff_price','staff_cost','indirect','budget','suggested','price','overhead','oh_staff_pct','oh_other_pct','own','margin'] end);
   end loop;
   return out;
@@ -123,7 +149,7 @@ end $$;
 create or replace function private.summary(pid uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   p public.projects; m public.project_money; cur public.budget_versions; bas public.budget_versions;
-  lvl public.access_level := private.level(); money boolean := private.sees_money(); costs boolean := private.sees_cost();
+  lvl public.access_level := private.level(); money boolean := private.sees_money(); costs boolean := private.sees_cost(); av numeric := private.average_cost();
   internal boolean; fin boolean; started boolean; assumed boolean := false; ind numeric; asof date; tper date := private.period_of(current_date);
   b jsonb; bb jsonb; lines jsonb; versions jsonb; o jsonb; health text;
   aH numeric := 0; actSC numeric := 0; aSP numeric := 0; rH numeric := 0; rSC numeric := 0; rSP numeric := 0;
@@ -145,6 +171,8 @@ begin
   ind := case when internal then 0 else cur.indirect_pct end;
   ohs := case when internal then 0 else cur.oh_staff_pct end; oho := case when internal then 0 else cur.oh_other_pct end;
 
+  if av is not null then b := private.at_average_cost(b, av, internal, ohs, oho); bb := private.at_average_cost(bb, av, internal, case when internal then 0 else coalesce(bas.oh_staff_pct, ohs) end, case when internal then 0 else coalesce(bas.oh_other_pct, oho) end); end if;
+
   if started then
     assumed := not exists (select 1 from private.project_hours(pid) a);
     if assumed then
@@ -163,6 +191,7 @@ begin
     end if;
     select coalesce(sum(amount) filter (where type = 'pro'), 0), coalesce(sum(amount) filter (where type = 'markup'), 0), coalesce(sum(amount) filter (where type = 'pass'), 0)
       into aPro, aMk, aPass from public.actual_costs where project_id = pid;
+    if av is not null then actSC := aH * av; rSC := rH * av; end if;
     if internal then aSP := actSC; rSP := rSC; aMk := aMk + aPass; aPass := 0; end if;
     elapsed := case when fin then 1 else greatest(0, least(1, (current_date - p.start_date)::numeric / nullif(p.end_date - p.start_date, 0))) end;
   end if;
@@ -184,7 +213,7 @@ begin
   used := case when (b ->> 'budget')::numeric > 0 then round(aCost / (b ->> 'budget')::numeric, 4) else 0 end;
   fSP := case when started then aSP + rSP else (b ->> 'staff_price')::numeric end;
   fCost := fSP + fPro + fMk + fInd + fPass;
-  if money and not costs then
+  if money and not costs and av is null then
     -- progress and health must not follow what the work costs us, or that cost could be worked out from them:
     -- client projects are measured at client rates, internal ones by hours
     over := 0;
@@ -212,7 +241,9 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'kind', v.kind, 'note', v.note, 'created_at', v.created_at, 'is_current', v.is_current, 'is_baseline', v.is_baseline,
         'by', (select pe.name from public.people pe where pe.id = v.created_by),
         'hours', (select coalesce(sum(l.hours), 0) from public.staff_lines l where l.version_id = v.id))
-      || case when costs then coalesce((select jsonb_build_object('budget', vm.budget_client, 'price', vm.price, 'margin', vm.margin) from public.version_money vm where vm.version_id = v.id), '{}'::jsonb)
+      || case when av is not null then (select jsonb_build_object('budget', (z.t ->> 'budget')::numeric, 'price', vm.price, 'margin', vm.price - (z.t ->> 'own')::numeric)
+             from public.version_money vm, lateral (select private.at_average_cost(private.version_totals(v.id, v.rates_as_of), av, internal, v.oh_staff_pct, v.oh_other_pct) as t) z where vm.version_id = v.id)
+           when costs then coalesce((select jsonb_build_object('budget', vm.budget_client, 'price', vm.price, 'margin', vm.margin) from public.version_money vm where vm.version_id = v.id), '{}'::jsonb)
            -- a version saved while the project was internal holds its budget at our cost, also after it became a client project
            when money and not internal then coalesce((select jsonb_build_object('budget', vm.budget_client, 'price', vm.price, 'margin', vm.price - vm.budget_client)
              from public.version_money vm where vm.version_id = v.id and not (vm.staff_cost > 0 and vm.budget_client = vm.own_cost)), '{}'::jsonb)
@@ -229,7 +260,7 @@ begin
     'elapsed', elapsed, 'consumed', used,
     'health', health, 'lines', lines, 'versions', versions);
   if not money then return o; end if;
-  if not costs then
+  if not costs and av is null then
     if internal then return o || jsonb_build_object('price', 0, 'contracted', false, 'over', round(over, 4)); end if;   -- its budget is our cost: hours only
     return o || jsonb_build_object('price', price, 'contracted', m.contracted_price is not null, 'suggested', (b ->> 'suggested')::numeric, 'budget', (b ->> 'budget')::numeric,
       'staff_price', (b ->> 'staff_price')::numeric, 'indirect', (b ->> 'indirect')::numeric, 'indirect_pct', ind, 'over', round(over, 4),
@@ -238,7 +269,7 @@ begin
       'actual', jsonb_build_object('staff_price', round(aSP, 2), 'indirect', round(aInd, 2), 'cost', round(aCost, 2)),
       'forecast', jsonb_build_object('staff_price', round(fSP, 2), 'indirect', round(fInd, 2), 'cost', round(fCost, 2), 'margin', round(price - fCost, 2)));
   end if;
-  return o || jsonb_build_object('price', price, 'contracted', m.contracted_price is not null, 'suggested', (b ->> 'suggested')::numeric, 'budget', (b ->> 'budget')::numeric,
+  return o || case when av is not null then '{"average_cost": true}'::jsonb else '{}'::jsonb end || jsonb_build_object('price', price, 'contracted', m.contracted_price is not null, 'suggested', (b ->> 'suggested')::numeric, 'budget', (b ->> 'budget')::numeric,
     'staff_price', (b ->> 'staff_price')::numeric, 'staff_cost', (b ->> 'staff_cost')::numeric, 'indirect', (b ->> 'indirect')::numeric, 'indirect_pct', ind,
     'own', (b ->> 'own')::numeric, 'overhead', (b ->> 'overhead')::numeric, 'oh_staff_pct', ohs, 'oh_other_pct', oho, 'over', round(over, 4),
     'base', jsonb_build_object('price', price, 'staff_cost', (bb ->> 'staff_cost')::numeric, 'pro', (bb ->> 'pro')::numeric, 'markup', (bb ->> 'markup')::numeric,
@@ -252,3 +283,28 @@ end $$;
 revoke select on public.version_money, public.quote_scenario_money from authenticated;
 grant select (version_id, price) on public.version_money to authenticated;
 grant select (scenario_id, money) on public.quote_scenario_money to authenticated;
+
+-- 5. The app: the picked person's own row says so, and an admin gets a figure to start the average rate from.
+create or replace function public.people_list() returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(
+      (to_jsonb(p) - 'access_level' - 'is_super')
+      || jsonb_build_object('has_access', p.access_level <> 'none', 'can_own', p.access_level in ('admin', 'padmin', 'owner'),
+                            'can_coordinate', p.access_level in ('admin', 'padmin', 'owner', 'coord'))
+      || case when private.is_admin() or p.id = private.me() then jsonb_build_object('access_level', p.access_level) else '{}'::jsonb end
+      || case when private.is_admin() then jsonb_build_object('is_super', p.is_super) else '{}'::jsonb end
+      || case when p.id = private.me() and private.average_cost() is not null then jsonb_build_object('average_cost', true) else '{}'::jsonb end
+      order by p.name), '[]'::jsonb)
+  from public.people p
+  where (private.is_member() and (not p.is_test or private.is_admin() or p.id = private.me()))
+     or (private.can_log() and p.id = private.me())
+$$;
+-- The real cost of the hours planned on open quotes and signed client projects, divided by those hours. Admins only.
+create function public.average_cost_now() returns numeric language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only an admin can see the average cost rate'; end if;
+  return (select round(sum(l.hours * private.line_cost(l.person_id, l.role_id, current_date)) / nullif(sum(l.hours), 0), 2)
+    from public.projects p join public.budget_versions v on v.project_id = p.id and v.is_current join public.staff_lines l on l.version_id = v.id
+    where p.type = 'client' and p.stage in ('quote', 'active', 'completed'));
+end $$;
+revoke execute on function public.average_cost_now() from public, anon;
+grant execute on function public.average_cost_now() to authenticated;

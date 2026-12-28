@@ -1,7 +1,7 @@
 // Quotes: the list of open quotes and the quote editor.
 // Totals come from the database (preview_budget), so rates never reach a browser that may not see them.
 const H = window.Hub, { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK } = H;
-const { VS, VS_NOTE, vsRates } = H.vs;
+const { VS, VS_NOTE, vsRates, AVG_NOTE } = H.vs;
 
 /* ---------- state ---------- */
 const q = { clients: [], programmes: [], projects: [], coords: [], cap: [], versions: [], vmoney: {}, scenarios: [], smoney: {} };
@@ -130,7 +130,7 @@ function scnRows(ids, T, dates, cur, int) {
     + row('Staff hours', t => hrs(n(t, 'hours')))
     + (!M || (int && !C) ? row('Pro forecasters', t => money(n(t, 'pro'))) + row('Other costs', t => money(n(t, 'markup') + n(t, 'pass')))
       : int ? row('Staff time at cost', t => money(n(t, 'staff_price'))) + row('Pro forecasters and other costs', t => money(other(t))) + row('Total budget', t => `<b>${money(n(t, 'budget'))}</b>`, 'total')
-      : row(C ? 'Our staff cost' : 'Staff time', t => money(n(t, C ? 'staff_cost' : 'staff_price'))) + row('Pro forecasters and other costs', t => money(other(t))) + row(C ? 'Total cost, with overhead' : 'Total budget, with indirect', t => money(n(t, C ? 'own' : 'budget')))
+      : row(C ? (H.avgCost() ? 'Staff at the average cost rate' : 'Our staff cost') : 'Staff time', t => money(n(t, C ? 'staff_cost' : 'staff_price'))) + row('Pro forecasters and other costs', t => money(other(t))) + row(C ? 'Total cost, with overhead' : 'Total budget, with indirect', t => money(n(t, C ? 'own' : 'budget')))
         + row('Price', t => `<b>${money(n(t, 'price'))}</b>`, 'total') + row(C ? 'Margin' : VS, t => { const pr = n(t, 'price'), mg = n(t, 'margin'); if (!C) return pr ? vsRates(mg, pr, money) : '–'; return `<span class="${mg < 0 ? 'neg' : pr && mg / pr >= .25 ? 'pos' : ''}">${pr ? pct(mg / pr) : '–'} · ${money(mg)}</span>`; }));
 }
 const scDates = id => { const sc = (q.scenarios.find(x => x.id === id) || {}).scope || {}; return [sc.start_date, sc.end_date]; };
@@ -278,7 +278,7 @@ function viewBuilder() {
       <details class="note"><summary style="cursor:pointer">What indirect${seesCost() ? ', overhead' : ''} and pricing adjustment are for</summary><p style="margin:8px 0 0"><b>Indirect.</b> ${IND}</p>${seesCost() ? `<p style="margin:8px 0 0"><b>Overhead.</b> ${OHX()}</p>` : ''}<p style="margin:8px 0 0"><b>Pricing adjustment.</b> ${ADJ}${seesCost() ? ', so it goes straight into the margin.' : '.'}</p><p style="margin:8px 0 0">${seesCost() ? BASE : CMAR}</p></details>`}
     <dl class="kv" id="b-sum"></dl>
     ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="text" inputmode="decimal" data-money autocomplete="off" data-k="target" value="${H.mval(locked ? d.contracted : d.target)}" ${locked ? 'disabled' : ''}></label>`}
-    <dl class="kv" id="b-mar"></dl>${M && !int && !seesCost() ? `<p class="note" style="margin:0">${VS_NOTE}</p>` : ''}
+    <dl class="kv" id="b-mar"></dl>${H.avgCost() ? `<p class="note" style="margin:0">${AVG_NOTE}</p>` : M && !int && !seesCost() ? `<p class="note" style="margin:0">${VS_NOTE}</p>` : ''}
     ${m === 'correct' ? `<label class="f">Reason for the correction<input id="b-reason" data-k="reason" value="${esc(d.reason)}" placeholder="e.g. Travel cost was left out"></label>` : ''}
     <div class="row savebar"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: S ? 'Save scenario' : 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
   </div></div>`;
@@ -318,8 +318,8 @@ function paint() {
     : int ? `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Staff time at cost</dt><dd>${money(n('staff_price'))}</dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd><hr><dt>Total budget</dt><dd class="big">${money(n('budget'))}</dd>`
     : `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Staff time</dt><dd>${money(n('staff_price'))}</dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd><dt>Indirect</dt><dd>${money(n('indirect'))}</dd><dt>Pass-through</dt><dd>${money(n('pass'))}</dd><hr><dt>Total budget</dt><dd><b>${money(n('budget'))}</b></dd><dt>Adjustment</dt><dd>${money(n('suggested') - n('budget'))}</dd><div class="kblock hi"><span>Suggested price</span><b>${money(n('suggested'))}</b></div>`;
   const price = n('price'), mg = n('margin');
-  $('#b-mar').innerHTML = !M ? '<dt>Price and margin</dt><dd>Set by the owner</dd>' : int ? (C ? `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>` : '')
-    : `<dt>At a price of</dt><dd><b>${money(price)}</b></dd>${C ? `<dt>Margin</dt><dd class="${mg < 0 ? 'neg' : price && mg / price >= .25 ? 'pos' : ''}">${price ? pct(mg / price) : '–'} · ${money(mg)}</dd>` : `<dt>${VS}</dt><dd>${price ? vsRates(mg, price, money) : '–'}</dd>`}${C ? `<dt>Our staff cost</dt><dd>${money(n('staff_cost'))}</dd><dt>Overhead on our costs</dt><dd>${money(n('overhead'))}</dd><dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>` : ''}`;
+  $('#b-mar').innerHTML = !M ? '<dt>Price and margin</dt><dd>Set by the owner</dd>' : int ? (C && !H.avgCost() ? `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>` : '')
+    : `<dt>At a price of</dt><dd><b>${money(price)}</b></dd>${C ? `<dt>Margin</dt><dd class="${mg < 0 ? 'neg' : price && mg / price >= .25 ? 'pos' : ''}">${price ? pct(mg / price) : '–'} · ${money(mg)}</dd>` : `<dt>${VS}</dt><dd>${price ? vsRates(mg, price, money) : '–'}</dd>`}${C ? `<dt>${H.avgCost() ? 'Staff at the average cost rate' : 'Our staff cost'}</dt><dd>${money(n('staff_cost'))}</dd><dt>Overhead on our costs</dt><dd>${money(n('overhead'))}</dd>${H.avgCost() ? '' : `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>`}` : ''}`;
   const ps = $('#b-paysum'); if (ps && M) { const tt = sum(d.payments, x => (+x.service || 0) + (+x.pass || 0)), df = price - tt;
     ps.innerHTML = d.payments.length ? `Schedule adds up to <b>${money(tt)}</b> of a price of ${money(price)}. ${Math.abs(df) < 1 ? 'It matches.' : `<span class="neg">${money(Math.abs(df))} ${df > 0 ? 'still to schedule' : 'too much'}.</span>`}` : ''; }
 }
