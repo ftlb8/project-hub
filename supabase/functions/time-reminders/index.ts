@@ -1,6 +1,6 @@
 // Sends the time-log reminders as Slack direct messages.
 // The database decides who is due one (public.reminders_due); this only looks people up in Slack by email, sends, and records what was sent.
-// Called once a day by the database schedule, which proves itself with a secret kept in the database vault.
+// Called every Monday by the database schedule, which proves itself with a secret kept in the database vault.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const HUB_URL = Deno.env.get("HUB_URL") ?? "https://meticulus.app/#time";
@@ -15,15 +15,17 @@ async function slack(method: string, token: string, params: Record<string, strin
   return await r.json();
 }
 
-type Item = { kind: "open" | "late"; period_start: string; label: string; due_by: string; again?: boolean };
+type Item = { kind: "open" | "late" | "soon"; period_start: string; label: string; opens: string; due_by: string };
+// One message a week, on Monday. Late first, then the half-month that opened last week, then the one opening this week.
 function message(name: string, items: Item[]) {
-  const first = name.split(" ")[0], late = items.filter((i) => i.kind === "late"), open = items.filter((i) => i.kind === "open");
+  const first = name.split(" ")[0], of = (k: string) => items.filter((i) => i.kind === k);
+  const late = of("late"), open = of("open"), soon = of("soon");
   const lines = ["Hi " + first + ","];
   if (late.length === 1) lines.push("Your time log for *" + late[0].label + "* is late. It was due " + late[0].due_by + ".");
   if (late.length > 1) lines.push("Your time logs for these half-months are late:\n" + late.map((i) => "• *" + i.label + "* (was due " + i.due_by + ")").join("\n"));
-  for (const i of open) lines.push(i.again
-    ? "A reminder: your time for the half-month *" + i.label + "* is not logged yet. It is due " + i.due_by + "."
-    : "The half-month *" + i.label + "* has closed. Please log your time by " + i.due_by + ".");
+  for (const i of open.concat(soon)) lines.push("Your time log for *" + i.label + "* " +
+    (i.opens === "today" ? "opens today" : i.kind === "open" ? "has been open since " + i.opens : "opens on " + i.opens) +
+    ". Please log it by " + i.due_by + ".");
   lines.push("<" + HUB_URL + "|Open My time in Meticulus>");
   return lines.join("\n");
 }
