@@ -21,7 +21,7 @@ const health = { p1: 'watch', p2: 'ok' };
 const ovr = {}; for (const p of projects) ovr[p.id] = { project_id: p.id, health: health[p.id] || null };
 let filterSet = null, me = people[0], today = '2026-11-28', logs = [], entries = [], coords = [{ project_id: 'p1', person_id: 'b' }, { project_id: 'p3', person_id: 'b' }];
 const log = (person_id, period_start) => ({ person_id, period_start, unit: 'percent', expected_hours: 88, updated_at: '2026-11-17T10:00:00Z' });
-const chain = data => { const fl = []; const o = { select: () => o, order: () => o, eq: (c, v) => { fl.push([c, v]); return o; }, gte: () => o, then: f => Promise.resolve({ data: Array.isArray(data) ? data.filter(r => fl.every(([c, v]) => r[c] === undefined || r[c] === v)) : data, error: null }).then(f) }; return o; };
+const chain = data => { const fl = []; const o = { select: () => o, order: () => o, range: () => o, eq: (c, v) => { fl.push([c, v]); return o; }, gte: () => o, then: f => Promise.resolve({ data: Array.isArray(data) ? data.filter(r => fl.every(([c, v]) => r[c] === undefined || r[c] === v)) : data, error: null }).then(f) }; return o; };
 const cats = [{ id: 'c1', name: 'Admin', type: 'general', description: '', active: true, sort: 1 }, { id: 'c2', name: 'Time Off', type: 'time_off', description: '', active: true, sort: 9 }];
 window.Hub = { sb: { from: t => chain(t === 'time_categories' ? cats : t === 'time_logs' ? logs : t === 'time_entries' ? entries : []), rpc: () => Promise.resolve({ error: null }) },
   $: s => document.querySelector(s), esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), dlabel: s => s ? MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + ', ' + s.slice(0, 4) : '–', MON,
@@ -30,7 +30,7 @@ window.Hub = { sb: { from: t => chain(t === 'time_categories' ? cats : t === 'ti
     programmes: [{ id: 'g1', name: 'Northwind Series', client_id: 'k2' }, { id: 'g2', name: 'Halden Runs', client_id: 'k9' }] } /* k9, the client of Halden Runs and of Secret Job, is not readable to this viewer */, pages: {}, db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id),
   isAdmin: () => me.access_level === 'admin', seesAll: () => ['admin', 'padmin'].includes(me.access_level), get me() { return me; },
   proj: { ov: () => ovr, pillCls: p => ({ quote: 'bid', active: 'active', completed: 'completed', lost: 'lost' }[p.stage]), stageName: p => ({ quote: p.type === 'internal' ? 'Proposed' : 'Quote', active: 'Active', completed: 'Completed', lost: 'Lost' }[p.stage]), setFilter: k => { filterSet = k; } } };
-await import('../web/time.js'); await import('../web/teamtime.js'); await import('../web/home.js');
+await import('../web/rows.js'); await import('../web/time.js'); await import('../web/teamtime.js'); await import('../web/home.js');
 const pg = window.Hub.pages;
 let fails = 0; const check = (name, ok) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', name); };
 const count = (s, re) => (s.match(re) || []).length;

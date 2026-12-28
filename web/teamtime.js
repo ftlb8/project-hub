@@ -60,7 +60,8 @@ function noteOf(e, unit) { // what the admin changed on a line
 /* ---------- data ---------- */
 async function load() {
   if (!H.me || !H.seesAll()) return;
-  const res = await Promise.all([sb.from('time_categories').select('*').order('sort'), sb.from('time_logs').select('*'), sb.from('time_entries').select('*')]);
+  const res = await Promise.all([sb.from('time_categories').select('*').order('sort'),
+    H.readAll(() => sb.from('time_logs').select('*'), ['person_id', 'period_start']), H.readAll(() => sb.from('time_entries').select('*'), ['id'])]);
   for (const r of res) if (r.error) { fail('Could not load the team’s time', r.error); return; }
   D.cats = res[0].data || []; D.logs = res[1].data || []; D.entries = res[2].data || [];
 }
