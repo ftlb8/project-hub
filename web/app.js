@@ -166,7 +166,7 @@ async function start() {
 }
 
 /* ---------- shell ---------- */
-const GROUPS = [['Home', [['home', 'Home']]], ['Time', [['time', 'My time'], ['teamtime', 'Team time'], ['reports', 'Reports']]], ['Projects', [['projects', 'Projects'], ['quotes', 'Quotes'], ['clients', 'Clients'], ['deliveries', 'Deliveries']]], ['Planning', [['schedule', 'Schedule'], ['capacity', 'Capacity']]], ['Admin', [['team', 'Team'], ['settings', 'Settings']]]];
+const GROUPS = [['Home', [['home', 'Home']]], ['Time', [['time', 'My time'], ['teamtime', 'Team time'], ['reports', 'Reports']]], ['Projects', [['projects', 'Projects'], ['quotes', 'Quotes'], ['closed', 'Won and lost'], ['clients', 'Clients'], ['deliveries', 'Deliveries']]], ['Planning', [['schedule', 'Schedule'], ['capacity', 'Capacity']]], ['Admin', [['team', 'Team'], ['settings', 'Settings']]]];
 const TABS = GROUPS.flatMap(g => g[1]);
 function render() {
   if (!me) return;
@@ -178,7 +178,7 @@ function render() {
   if (!TABS.some(t => t[0] === h) && !/^(project|client|programme)-/.test(h)) h = 'home'; // unknown or empty hash opens Home
   if (timeOnly() && h !== 'time') { h = 'time'; history.replaceState(null, '', location.pathname + '#time'); } // the only page they have
   if (Hub.guard && Hub.guard(h)) return;
-  const kind = /^(project|client|programme)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients', programme: 'projects' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => timeOnly() ? t[0] === 'time' : t[0] === 'team' || t[0] === 'settings' ? isAdmin() : t[0] === 'teamtime' || t[0] === 'reports' ? seesAll() : true);
+  const kind = /^(project|client|programme)-/.test(h) ? h.split('-')[0] : h, cur = { project: 'projects', client: 'clients', programme: 'projects' }[kind] || h, page = Hub.pages[kind], tabs = TABS.filter(t => timeOnly() ? t[0] === 'time' : t[0] === 'team' || t[0] === 'settings' ? isAdmin() : t[0] === 'teamtime' || t[0] === 'reports' ? seesAll() : t[0] === 'closed' ? me.access_level !== 'coord' : true);
   const ok = new Set(tabs.map(t => t[0]));
   const groups = GROUPS.map(([g, items]) => [g, items.filter(t => ok.has(t[0]))]).filter(g => g[1].length), curG = groups.find(g => g[1].some(t => t[0] === cur)) || groups[0];
   // Two levels: the groups on the dark bar, the pages of the current group on the row below (left empty, and so hidden, for a group with one page).
@@ -463,4 +463,4 @@ const Hub = window.Hub = { num, mval, fold, foldSync, testMine, sb, $, esc, mone
   reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
     const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();
     await Promise.all(Object.entries(P).filter(([k, p]) => k !== 'settings' && p.load && (!timeOnly() || k === 'time')).map(([, p]) => p.load())); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
-import('./settings.js').then(() => import('./quotes.js')).then(() => import('./projects.js')).then(() => import('./deliveries.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
+import('./settings.js').then(() => import('./quotes.js')).then(() => import('./pipeline.js')).then(() => import('./projects.js')).then(() => import('./deliveries.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });

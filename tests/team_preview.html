@@ -113,6 +113,7 @@ window.supabase = { createClient: () => ({ from: chain, rpc: (n, args) => Promis
   auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: AS + '.longer.address@example.org' } } } }), onAuthStateChange: () => {}, signOut: () => Promise.resolve() } }) };
 if (!location.hash) location.hash = '#team';
 </script>
+<script src="quote_stages_data.js"></script>
 <script type="module" src="../web/select.js"></script>
 <script type="module" src="../web/app.js"></script>
 </body></html>

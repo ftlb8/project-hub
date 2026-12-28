@@ -59,7 +59,7 @@ async function load() {
 }
 const blank = type => ({ mode: 'new', project_id: '', name: '', type: type || 'client', client: '', newClient: '', owner: ownerLevel(H.me) ? H.me.id : '',
   coord: H.me.access_level === 'coord' ? [H.me.id] : [], start: '', end: '', desc: '', followOn: '', indirect: H.settings.default_indirect_pct ?? 0.10, adj: 0, target: '', contracted: 0,
-  staffing: [], pro: [], expenses: [], payments: [], reason: '', dirty: false });
+  staffing: [], pro: [], expenses: [], payments: [], reason: '', assumed: false, dirty: false });
 
 async function openDraft(p, mode) {
   const vq = sb.from('budget_versions').select('id,indirect_pct').eq('project_id', p.id).eq(mode === 'correct' ? 'is_baseline' : 'is_current', true).maybeSingle();
@@ -77,7 +77,7 @@ async function openDraft(p, mode) {
     staffing: sl.data.map(l => ({ person_id: l.person_id, role_id: l.role_id, hours: +l.hours, note: l.note, dist: l.manual ? Object.fromEntries(l.staff_line_periods.map(x => [x.period_start, +x.hours])) : null })),
     pro: pl.data.map(x => ({ label: x.label, n: +x.forecasters, hours: +x.hours_each, rate: +x.rate, note: x.note })),
     expenses: cl.data.map(e => ({ cat: e.category, label: e.label, amount: +e.amount, type: e.treatment, note: e.note })),
-    payments: (pays.data || []).map(x => ({ label: x.label, service: +x.service_amount, pass: +x.pass_amount, due: x.due_date || '' })), reason: '', dirty: false };
+    payments: (pays.data || []).map(x => ({ label: x.label, service: +x.service_amount, pass: +x.pass_amount, due: x.due_date || '' })), reason: '', assumed: !!p.dates_assumed, dirty: false };
   return true;
 }
 /* ---------- scenarios ----------
@@ -181,17 +181,8 @@ const payloadOf = d => ({ mode: d.mode, project_id: d.project_id, name: d.name, 
   payments: d.payments.map(x => ({ label: x.label, service_amount: +x.service || 0, pass_amount: +x.pass || 0, due_date: x.due || '' })) });
 
 /* ---------- list ---------- */
-function viewHome() {
-  const M = seesMoney(), list = q.projects.filter(p => p.stage === 'quote' && mine(p));
-  return `<div class="row spread"><div><h1>Quotes</h1><p class="sub">Start a new quote, or pick up one that is still open. Nothing is saved until you choose Save, and you can cancel at any time.</p></div>
-    <div class="row" style="gap:6px"><button data-act="q-new" data-t="internal">Plan an internal or misc. project</button><button class="primary" data-act="q-new">Start a new quote</button></div></div>
-  <div class="panel ${list.length ? 'warn' : ''}"><div class="hd"><h2>Open quotes</h2><span class="cnt">${list.length}</span></div><div class="scroll"><table>
-    <thead><tr><th>Quote</th><th>Dates</th><th>Owner</th>${M ? '<th class="n">Price</th>' : ''}<th>Last saved</th><th></th></tr></thead><tbody>
-    ${list.map(p => { const v = q.versions.find(x => x.project_id === p.id), price = v ? q.vmoney[v.id] : null;
-      return `<tr><td class="name"><button class="linkb qname" data-act="q-edit" data-v="${p.id}"><b>${esc(p.name)}</b></button><small>${p.code ? esc(p.code) + ' · ' : ''}${esc(clientName(p))}${scOf(p.id).length ? ' · ' + (scOf(p.id).length + 1) + ' scenarios' : ''}</small></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td>${esc((H.P(p.owner_id) || {}).name || '–')}</td>
-      ${M ? `<td class="n">${p.type === 'internal' || price == null ? '–' : money(price)}</td>` : ''}<td>${v ? dlabel(v.created_at.slice(0, 10)) : '–'}</td>
-      <td class="n"><a class="lnk" href="#project-${p.id}" style="margin-right:10px">${M && p.type !== 'internal' ? 'Mark as won or lost' : 'Project page'}</a><button class="sm" data-act="q-edit" data-v="${p.id}">${!M ? 'Revise hours and costs' : p.type === 'internal' ? 'Revise plan' : 'Revise quote'}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="mut">No open quotes.</td></tr>`}</tbody></table></div></div>`;
-}
+// The list and the board are drawn by pipeline.js, which holds everything about the stages of a quote.
+const viewHome = () => H.quote.home(q.projects.filter(p => p.stage === 'quote' && mine(p)));
 
 /* ---------- editor ---------- */
 const CALSVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M2 7h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
@@ -229,6 +220,7 @@ function viewBuilder() {
       <label class="f">Owner<select id="b-owner" data-k="owner" ${(M || m === 'new') && !S ? '' : 'disabled'}><option value="" ${d.owner ? '' : 'selected'}>Choose an owner…</option>${owners.map(x => `<option value="${x.id}" ${d.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="f">Start${dateField('b-start', 'data-k="start"', d.start)}</label>
       <label class="f">End${dateField('b-end', 'data-k="end"', d.end)}</label>
+      ${S || locked ? '' : `<label class="lk wide"><input type="checkbox" id="b-assumed" ${d.assumed ? 'checked' : ''}><span>These dates are assumed, not agreed yet</span></label>`}
       ${int ? '' : `<label class="f">Follow-on of<select id="b-follow" data-k="followOn" ${SL}><option value="">Not a follow-on</option>${sibs.map(x => `<option value="${x.id}" ${d.followOn === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}</div>
       <label class="f">Short description<textarea id="b-desc" data-k="desc" placeholder="What this project is, in a sentence or two">${esc(d.desc)}</textarea></label>
       <div><span class="note">Coordinators</span><div class="row" style="gap:6px;margin-top:4px">
@@ -353,6 +345,10 @@ async function save(sure) {
   if (kindChanged(d) && sure !== true) { askKind(d); return; }
   saving = true; const { data: newId, error } = d.scn ? await sb.rpc('scenario_save', { p_project: d.project_id, p_id: d.scn, p_name: scName(d), p_payload: payloadOf(d) }) : await sb.rpc('save_budget', { payload: payloadOf(d) }); saving = false;
   if (error) { fail('Could not save', error); return; }
+  if (!d.scn && (m === 'new' || m === 'revise')) { // new dates count as real dates in the database, unless the box says otherwise
+    const p = m === 'new' ? null : q.projects.find(x => x.id === d.project_id), has = !!(p && p.dates_assumed && p.start_date === d.start && p.end_date === d.end);
+    if (has !== d.assumed) { const r = await sb.rpc('set_dates_assumed', { p_project: newId, p_assumed: d.assumed }); if (r.error) fail('The quote is saved, but not whether its dates are assumed', r.error); }
+  }
   const to = leave, stay = (m === 'new' && !to) || (m === 'revise' && (d.scn || scOf(d.project_id).length) && (!to || to.startsWith('scn:'))); leave = null; // a new quote, and a quote with scenarios, stays open in the editor: to add scenarios, or to go on comparing
   toast(d.scn ? 'Scenario saved' : { new: 'Saved', revise: 'Revised quote saved', reforecast: 'Reforecast saved', correct: 'Original budget corrected' }[m]);
   if (stay) { d.dirty = false; if (m === 'new') d.project_id = newId; await H.reloadAll(); await switchTo(to ? to.slice(4) : d.scn || 'main'); return; }
@@ -364,10 +360,10 @@ async function save(sure) {
 function closeCal() { const c = $('#cal'); if (c) c.hidden = true; cal = null; }
 function drawCal() {
   const c = $('#cal'), { y, m, sel } = cal, first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), n = new Date(Date.UTC(y, m, 0)).getUTCDate(), T = today();
-  const lim = cal.id === 'b-start' ? [1, 16] : cal.id === 'b-end' ? [15, n] : null; let cells = '';
+  const lim = cal.id === 'b-start' || cal.id === 'qw-start' ? [1, 16] : cal.id === 'b-end' || cal.id === 'qw-end' ? [15, n] : null; let cells = '';
   for (let i = 0; i < first; i++) cells += '<span></span>';
   for (let dd = 1; dd <= n; dd++) { const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); cells += `<button type="button" class="${iso === sel ? 'on' : ''} ${iso === T ? 'today' : ''}" data-act="calday" data-v="${iso}" ${lim && !lim.includes(dd) ? 'disabled' : ''}>${dd}</button>`; }
-  c.innerHTML = `<div class="calh"><button type="button" data-act="calnav" data-v="-1" aria-label="Previous month">‹</button><b>${MON[m - 1]} ${y}</b><button type="button" data-act="calnav" data-v="1" aria-label="Next month">›</button></div><div class="calg">${'SMTWTFS'.split('').map(x => `<i>${x}</i>`).join('')}${cells}</div>${lim ? `<p class="note" style="margin:8px 0 0">${cal.id === 'b-start' ? 'Projects start on the 1st or the 16th.' : 'Projects end on the 15th or the last day of the month.'}</p>` : ''}`;
+  c.innerHTML = `<div class="calh"><button type="button" data-act="calnav" data-v="-1" aria-label="Previous month">‹</button><b>${MON[m - 1]} ${y}</b><button type="button" data-act="calnav" data-v="1" aria-label="Next month">›</button></div><div class="calg">${'SMTWTFS'.split('').map(x => `<i>${x}</i>`).join('')}${cells}</div>${lim ? `<p class="note" style="margin:8px 0 0">${lim[0] === 1 ? 'Projects start on the 1st or the 16th.' : 'Projects end on the 15th or the last day of the month.'}</p>` : ''}`;
   c.hidden = false;
 }
 function openCal(id) {
@@ -451,10 +447,11 @@ document.addEventListener('click', async e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && cal) closeCal(); });
 document.addEventListener('change', e => {
   if (draft && e.target.id === 'b-coord-add') { if (e.target.value && !draft.coord.includes(e.target.value)) { draft.coord.push(e.target.value); draft.dirty = true; } H.render(); return; }
+  if (draft && e.target.id === 'b-assumed') { draft.assumed = e.target.checked; draft.dirty = true; return; }
   const t = e.target, d = draft, k = t.dataset.k; if (!d || !k || t.dataset.role) return;
   if ((k === 'start' || k === 'end') && t.dataset.y === undefined) {
     const typed = parseUS(t.value); if (typed && typed !== d[k]) { t.value = usd(d[k]); toast(k === 'start' ? 'Start moved to ' + dlabel(d[k]) + '. Projects start on the 1st or the 16th' : 'End moved to ' + dlabel(d[k]) + '. Projects end on the 15th or the last day of the month'); }
-    if (d._drawn && (d._drawn.start !== d.start || d._drawn.end !== d.end)) { d.staffing.forEach(l => { if (l.dist && !l.ask && d._drawn.start) l.ask = { start: d._drawn.start }; }); H.render(); }
+    if (d._drawn && (d._drawn.start !== d.start || d._drawn.end !== d.end)) { d.staffing.forEach(l => { if (l.dist && !l.ask && d._drawn.start) l.ask = { start: d._drawn.start }; }); d.assumed = false; H.render(); }
   }
   else if (k === 'type' || k === 'client' || k === 'cat' || k === 'who') {
     if (k === 'type' && d.type === 'client' && kindChanged(d)) d.indirect = H.settings.default_indirect_pct ?? 0.10; // an internal plan has none

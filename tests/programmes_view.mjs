@@ -25,7 +25,7 @@ window.Hub = { sb: { from: t => chain(t, []), rpc: () => Promise.resolve({ data:
   period: { pi: iso => (+iso.slice(0, 4)) * 24 + (+iso.slice(5, 7) - 1) * 2 + (+iso.slice(8, 10) > 15 ? 1 : 0), pOf: n => { const y = Math.floor(n / 24), r = n % 24; return y + '-' + String(Math.floor(r / 2) + 1).padStart(2, '0') + '-' + (r % 2 ? '16' : '01'); }, phead: s => '<th>' + s + '</th>' },
   seesAll: () => ['admin', 'padmin'].includes(me.access_level), isAdmin: () => me.access_level === 'admin', db: { people }, get me() { return me; }, pages: { quotes: {} },
   data: { programmes, clients: [{ id: 'c1', name: 'Acme', type: 'Commercial', created_by: 'a' }], projects, coords: [] } };
-await import('../web/projects.js'); await import('../web/programmes.js');
+await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/programmes.js');
 const H = window.Hub, pg = H.pages, wait = () => new Promise(r => setTimeout(r, 20));
 const fire = async (kind, e) => { for (const f of listeners[kind]) await f(e); };
 const click = (act, v) => { const t = { tagName: 'BUTTON', dataset: { act, v } }; return fire('click', { target: { closest: s => s.startsWith('[data-act]') ? t : null } }); };

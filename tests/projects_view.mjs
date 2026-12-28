@@ -28,7 +28,7 @@ window.Hub.data.clients = [{ id: 'c1', name: 'Acme', type: 'Commercial', created
 window.Hub.data.cap = [{ project_id: 'p1', stage: 'active', person_id: 'b', role_id: null, period_start: '2026-11-16', hours: 40 }, { project_id: 'p0', stage: 'quote', person_id: 'b', role_id: null, period_start: '2026-11-16', hours: 50 }, { project_id: 'p0', stage: 'quote', person_id: null, role_id: 'r1', period_start: '2026-12-01', hours: 12 }];
 people.forEach(p => { p.weekly_hours = 40; p.project_share = .8; });
 tables.client_details = [{ client_id: 'c1', contact: 'Jo', notes: 'n' }];
-await import('../web/projects.js'); await import('../web/clients.js'); await import('../web/planning.js');
+await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/clients.js'); await import('../web/planning.js');
 const pg = window.Hub.pages, bad = s => /undefined|NaN|\[object|null/.test(s) ? 'BAD ' + s.match(/.{70}(undefined|NaN|\[object|null).{40}/)[0] : 'ok';
 for (const who of people) { me = who; await pg.projects.load(); const out = [who.access_level, 'list:' + bad(pg.projects.view())];
   for (const p of projects) { pg.project.view('project-' + p.id); await new Promise(r => setTimeout(r, 20)); const html = ['overview', 'budget', 'delivery', 'money'].map(k => { window.Hub.proj.setTab(k); return pg.project.view('project-' + p.id); }).join('\n'); // every tab of the page
