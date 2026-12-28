@@ -10,7 +10,7 @@ const FIELDS = [
   ['health_risk_pct', 'Health: At risk', 'A project shows At risk when its forecast cost is this far above the original budget.']];
 async function load() {
   const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
-  H.settings = {}; for (const r of data) H.settings[r.key] = typeof r.value === 'string' && isNaN(+r.value) ? r.value : +r.value;
+  H.settings = {}; for (const r of data) H.settings[r.key] = Array.isArray(r.value) || (typeof r.value === 'string' && isNaN(+r.value)) ? r.value : +r.value;
   measured = null;
   if (H.isAdmin()) Promise.all([sb.rpc('overhead_measured'), sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1), sb.rpc('cost_share_now')]).then(([m, lr, av]) => { // only the Settings page shows these, so nothing else waits for them
     measured = m.error ? { failed: true } : m.data; shareNow = av && !av.error && +av.data || null; lastRun = lr.error || !lr.data ? null : lr.data[0] || null; if (location.hash === '#settings') H.render(); });
@@ -47,14 +47,14 @@ function measuredPanel() {
       <dt>Overhead on staff cost, the rate in use</dt><dd>${p1(set)}</dd></dl>
       <p class="note" style="margin:12px 0 0">From ${+measured.logs} time log${+measured.logs === 1 ? '' : 's'} by ${+measured.people} ${+measured.people === 1 ? 'person' : 'people'}, half-months starting ${H.dlabel(measured.from)} to ${H.dlabel(measured.to)}. Logged time only, at each person’s cost rate. This measures time alone: the rate in use also has to cover tools, management and other general costs, so expect it to sit above the measured figure.</p></div></div>`;
 }
-/* ---------- one project admin can see a total cost and a margin, worked out from an estimate ---------- */
+/* ---------- the project admins ticked here can see a total cost and a margin, worked out from an estimate ---------- */
 function estimatePanel() {
-  const r = +H.settings.estimated_cost_share || 0, who = H.settings.estimated_cost_viewer || '', ps = (H.db.people || []).filter(p => p.access_level === 'padmin' || p.id === who);
-  const on = r > 0 && ps.some(p => p.id === who && p.access_level === 'padmin');
-  return `<div class="panel"><div class="hd"><h2>Estimated cost and margin</h2><span class="note keep">${on ? 'On' : 'Off'}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
-    <label class="f">Who sees it<select data-est="estimated_cost_viewer"><option value="">Nobody</option>${ps.map(p => `<option value="${p.id}" ${p.id === who ? 'selected' : ''}>${esc(p.name)}${p.access_level === 'padmin' ? '' : ' (no longer a project admin)'}</option>`).join('')}</select></label>
+  const r = +H.settings.estimated_cost_share || 0, who = [].concat(H.settings.estimated_cost_viewer || []).filter(Boolean), ps = (H.db.people || []).filter(p => p.access_level === 'padmin' || who.includes(p.id));
+  const n = ps.filter(p => who.includes(p.id) && p.access_level === 'padmin').length, on = r > 0 && n > 0;
+  return `<div class="panel"><div class="hd"><h2>Estimated cost and margin</h2><span class="note keep">${on ? `On for ${n} ${n === 1 ? 'person' : 'people'}` : 'Off'}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
+    <div role="group" aria-label="Who sees it" style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:var(--muted);font-weight:500">Who sees it</span>${ps.length ? ps.map(p => `<label class="row" style="gap:8px"><input type="checkbox" data-est="estimated_cost_viewer" value="${p.id}" ${who.includes(p.id) ? 'checked' : ''}><span>${esc(p.name)}${p.access_level === 'padmin' ? '' : ' (no longer a project admin)'}</span></label>`).join('') : '<span class="note">There are no project admins yet. Set access levels on the Team page.</span>'}</div>
     <label class="f">Staff cost as a share of client rates, %<input type="number" min="0" max="100" step="1" data-est="estimated_cost_share" value="${r ? Math.round(r * 1000) / 10 : ''}" placeholder="Not set"></label></div>
-    <p class="note" style="margin:0">Project admins do not see what staff time costs us. The one picked here sees a total cost and a margin on every project, with staff cost estimated as this share of client rates. Senior roles have higher client rates, so they also cost more in the estimate, but nobody’s own cost can be worked out from it.${shareNow ? ` The real share on current client quotes and projects is <b>${Math.round(shareNow * 1000) / 10}%</b>.` : ''} Use a round number and change it rarely, for example once a year: small changes that follow a hire or a raise could give that person’s pay away.</p></div></div>`;
+    <p class="note" style="margin:0">Project admins do not see what staff time costs us. The ones ticked here see a total cost and a margin on every project, with staff cost estimated as this share of client rates. Senior roles have higher client rates, so they also cost more in the estimate, but nobody’s own cost can be worked out from it.${shareNow ? ` The real share on current client quotes and projects is <b>${Math.round(shareNow * 1000) / 10}%</b>.` : ''} Use a round number and change it rarely, for example once a year: small changes that follow a hire or a raise could give that person’s pay away.</p></div></div>`;
 }
 const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind every calculation. Admin only.</p></div>
   <div class="panel"><div class="hd"><h2>Pricing and margin</h2></div><div class="scroll"><table><thead><tr><th>Setting</th><th class="n">Percent</th><th>What it does</th></tr></thead><tbody>
@@ -79,7 +79,7 @@ document.addEventListener('change', async e => {
   }
   const ak = t.dataset.est;
   if (ak) {
-    const v = ak === 'estimated_cost_share' ? Math.max(0, Math.min(100, +t.value || 0)) / 100 : t.value, { error } = await sb.from('settings').upsert({ key: ak, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
+    const v = ak === 'estimated_cost_share' ? Math.max(0, Math.min(100, +t.value || 0)) / 100 : [...document.querySelectorAll('[data-est="estimated_cost_viewer"]:checked')].map(x => x.value), { error } = await sb.from('settings').upsert({ key: ak, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
     toast('Saved'); await H.reloadAll(); H.render(); return;
   }
   const k = t.dataset.set; if (!k) return;
