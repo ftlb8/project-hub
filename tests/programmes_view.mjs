@@ -16,7 +16,7 @@ const mkp = (id, name, stage, programme_id, start, price, own, hours) => ({ p: {
 const defs = [mkp('pb', 'Run 2', 'completed', 'g1', '2026-01-01', 20000, 12000, 100), mkp('pa', 'Run 1', 'active', 'g1', '2026-10-01', 40000, 15000, 60), mkp('pc', 'Run 3', 'active', 'g1', '2026-11-01', 10000, 4000, 30), mkp('pd', 'Other run', 'active', 'g2', '2026-09-01', 5000, 1000, 5), mkp('pe', 'Loose', 'quote', null, '2026-12-01', 3000, 1000, 0)];
 const projects = defs.map(d => d.p), hidden = ['pc', 'pd'];
 const visible = () => defs.filter(d => me.access_level !== 'coord' || !hidden.includes(d.p.id));
-const overview = () => visible().map(d => (me.access_level === 'owner' ? ownerSummary : x => x)({ project_id: d.p.id, ...base(d.p.stage, false), actual_hours: d.hours, ...(me.access_level === 'coord' ? {} : moneyPart(d.price, d.own)) }));
+const overview = () => visible().map(d => (['owner', 'padmin'].includes(me.access_level) ? ownerSummary : x => x)({ project_id: d.p.id, ...base(d.p.stage, false), actual_hours: d.hours, ...(me.access_level === 'coord' ? {} : moneyPart(d.price, d.own)) }));
 const programmes = [{ id: 'g1', name: 'Butler', description: 'Three runs under one contract.', client_id: 'c1', contract_url: 'https://example.com/c', created_by: 'a' }, { id: 'g2', name: 'Solo', description: '', client_id: null, contract_url: null, created_by: 'a' }, { id: 'g3', name: 'Empty', description: '', client_id: null, contract_url: null, created_by: 'a' }];
 const chain = (t, data) => { let mine = null; const o = { select: () => o, order: () => o, eq: (c, v) => { if (mine) mine.eq = [c, v]; return o; }, maybeSingle: () => o, single: () => o,
   update: v => { writes.push(mine = { op: 'update', t, v }); return o; }, insert: v => { writes.push(mine = { op: 'insert', t, v }); return o; }, upsert: v => { writes.push(mine = { op: 'upsert', t, v }); return o; },
@@ -51,7 +51,7 @@ for (const who of people) {
     ok(/<span>Projects<\/span><b>3<\/b><small>2 active/.test(html), tag + 'projects 3, 2 active');
     ok(/<span>Hours logged<\/span><b>190 h/.test(html), tag + 'hours 190');
     ok(/<span>Total price<\/span><b>\$70000/.test(html), tag + 'total price 70000');
-    if (lvl === 'owner') { // each run costs 4,200 at client rates in this data: 2,000 of costs, 10% indirect, 2,000 pass-through
+    if (lvl === 'owner' || lvl === 'padmin') { // each run costs 4,200 at client rates in this data: 2,000 of costs, 10% indirect, 2,000 pass-through
       ok(/<span>Price vs client rates<\/span><b class="">456% above<\/b><small>\$57400, forecast/.test(html), tag + 'price vs client rates, got ' + (html.match(/<span>Price vs.{0,100}/) || [''])[0]);
       ok(/<tr class="total"><td>Total<\/td>.*190 h.*\$70000.*\$12600.*\$57400/.test(html), tag + 'total row');
       ok(!/\$(31000|39000|15000|25000)\b|>Cost<|Margin/.test(html), tag + 'our cost or a margin shown');
@@ -68,7 +68,7 @@ for (const who of people) {
   ok(/Not available/.test(pg.programme.view('programme-g2')) === coord, tag + 'programme with only hidden projects -> ' + (coord ? 'not available' : 'visible'));
   ok(/Not available/.test(pg.programme.view('programme-g3')) === !admin, tag + 'empty programme visible only to admins');
   ok(!/undefined|NaN/.test(pg.programme.view('programme-g3')), tag + 'empty programme page renders');
-  ok(/<span>Margin<\/span><b class="">–<\/b>/.test(pg.programme.view('programme-g3')) === admin, tag + 'margin dash when price is 0');
+  ok(/<span>Margin<\/span><b class="">–<\/b>/.test(pg.programme.view('programme-g3')) === (lvl === 'admin'), tag + 'margin dash when price is 0');
 
   // Projects list: programme link under the project, and the Programmes panel.
   const list = pg.projects.view();

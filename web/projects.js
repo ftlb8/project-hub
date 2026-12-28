@@ -27,11 +27,11 @@ function payForm(id, price) {
 let payEdit = null, ctEdit = null, pcEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
-const C = () => H.seesAll(); // sees what the work costs us and the real margin. Owners see how the price compares with the budget at client rates instead
+const C = () => H.seesCost(); // sees what the work costs us and the real margin. Project admins and owners see how the price compares with the budget at client rates instead
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
-const mcls = v => v < 0 && H.seesAll() ? 'neg' : ''; // below client rates is a pricing choice, not a loss, so an owner sees no red
-const mshow = (v, price) => H.seesAll() ? pct(v / price) : vsRates(v, price);
+const mcls = v => v < 0 && H.seesCost() ? 'neg' : ''; // below client rates is a pricing choice, not a loss, so whoever sees no cost sees no red
+const mshow = (v, price) => H.seesCost() ? pct(v / price) : vsRates(v, price);
 const low = t => t.replace('At client', 'at client');
 // status tone for a tile or panel: red below zero, amber under the budgeted margin, green otherwise
 const mtone = (mg, budget) => mg < 0 ? 'bad' : budget != null && mg < budget - 0.5 ? 'warn' : 'good';
@@ -136,7 +136,7 @@ function viewList() {
     return `<tr class="grp"><td>${t}</td><td></td><td></td><td></td><td class="n ${mcls(mg)}">${pr ? mshow(mg, pr) : dash}</td><td></td><td></td><td class="n">${money(pr)}</td></tr>`; };
   const chips = [['all', 'All open'], ['mine', 'Mine'], ['quote', 'Quotes'], ['active', 'Active'], ['completed', 'Completed'], ['lost', 'Lost']].map(([k, l]) => `<button data-act="p-filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
   const kinds = [['all', 'All kinds'], ['client', 'Client'], ['internal', 'Internal and misc.'], ['product', 'Products']].map(([k, l]) => `<button data-act="p-kind" data-v="${k}" aria-pressed="${kind === k}">${l}</button>`).join('');
-  return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? (C() ? 'Every quote and project, from first price to final margin.' : 'Every quote and project of yours, from first price to final invoice.') : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>
+  return `<div class="row spread"><div><h1>Projects</h1><p class="sub">${m ? (C() ? 'Every quote and project, from first price to final margin.' : 'Every quote and project' + (H.seesAll() ? '' : ' of yours') + ', from first price to final invoice.') : 'The quotes and projects you coordinate.'} As of ${dlabel(today())}.</p></div>
     <button class="primary" data-act="q-new">Start a new quote</button></div>
   ${m ? `<div class="stats">
     <div class="stat"><span>Signed, in delivery</span><b>${money(signed)}</b><small>${act.length} active client project${act.length === 1 ? '' : 's'}</small></div>

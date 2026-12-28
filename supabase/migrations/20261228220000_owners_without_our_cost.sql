@@ -1,11 +1,11 @@
--- Project owners no longer see what the work costs us. They keep the price, the pricing adjustment and a margin on their
--- own projects, but that margin is now the price minus the budget at client rates. Our staff cost, overhead, total cost and
--- the real margin are for admins and project admins only, and are cut here, in the database.
--- Internal projects have no client rates (their budget is our cost), so an owner sees those in hours and non-staff costs.
--- Coordinators, project admins and admins get exactly what they got before.
+-- Project owners and project admins no longer see what the work costs us. They keep the price, the pricing adjustment and a margin on the
+-- projects they can see, but that margin is now the price minus the budget at client rates. Our staff cost, overhead, total cost and
+-- the real margin are for admins only, and are cut here, in the database.
+-- Internal projects have no client rates (their budget is our cost), so they are shown in hours and non-staff costs.
+-- Coordinators and admins get exactly what they got before.
 
 create function private.sees_cost() returns boolean language sql stable security definer set search_path = '' as $$
-  select private.level() in ('admin', 'padmin')
+  select private.level() = 'admin'
 $$;
 revoke execute on function private.sees_cost() from public, anon;
 grant execute on function private.sees_cost() to authenticated, service_role;
@@ -185,7 +185,7 @@ begin
   fSP := case when started then aSP + rSP else (b ->> 'staff_price')::numeric end;
   fCost := fSP + fPro + fMk + fInd + fPass;
   if money and not costs then
-    -- an owner's progress and health must not follow what the work costs us, or that cost could be worked out from them:
+    -- progress and health must not follow what the work costs us, or that cost could be worked out from them:
     -- client projects are measured at client rates, internal ones by hours
     over := 0;
     if internal then

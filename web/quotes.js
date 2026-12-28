@@ -10,7 +10,7 @@ H.period = { pi: (...a) => pi(...a), pOf: (...a) => pOf(...a), endP: (...a) => e
 let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0, saving = false, stot = null; // stot: totals of every scenario of the quote that is open
 
 const seesMoney = () => H.me.access_level !== 'coord';
-const seesCost = () => H.seesAll(); // what the work costs us and the real margin; owners see how the price compares with client rates
+const seesCost = () => H.seesCost(); // what the work costs us and the real margin; project admins and owners see how the price compares with client rates
 const ownerLevel = p => p.can_own ?? ['admin', 'padmin', 'owner'].includes(p.access_level); // other people's exact level is not sent to non-admins
 const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id)
   || !!(H.proj && H.proj.ov()[p.id]); // the database's own answer, which also covers the test user's projects

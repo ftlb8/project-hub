@@ -85,7 +85,7 @@ T.time_categories = [['k1', 'Administration', 'general'], ['k2', 'Hiring and onb
 const QS = new URLSearchParams(location.search); if (QS.has('as')) { sessionStorage.setItem('pv-as', QS.get('as')); sessionStorage.setItem('pv-level', QS.get('level') || ''); }
 const AS = sessionStorage.getItem('pv-as') || 'a', LV = sessionStorage.getItem('pv-level'); if (LV) T.people.find(p => p.id === AS).access_level = LV;
 // An owner's figures are cut as the database cuts them (owner_cut.js).
-const isOwner = () => T.people.find(p => p.id === AS).access_level === 'owner', cutT = t => isOwner() ? ownerTotals(t) : t, cutS = s => isOwner() ? ownerSummary(s) : s;
+const isOwner = () => T.people.find(p => p.id === AS).access_level.match(/owner|padmin/), cutT = t => isOwner() ? ownerTotals(t) : t, cutS = s => isOwner() ? ownerSummary(s) : s;
 // The summary of a project under way: hours planned, logged and still planned, pro forecaster and other costs as [budget, recorded], and the signed price.
 const running = (code, h, a, r, pro, mk, price) => { const p = T.projects.find(x => x.code === code), int = p.type === 'internal', c = (n, k) => { const sc = n * 80, sp = int ? sc : n * 170, x = k ? [Math.max(...pro), Math.max(...mk)] : [pro[1], mk[1]], ind = int ? 0 : (sp + x[0] + x[1]) * .1, oh = int ? 0 : sc * .3 + (x[0] + x[1]) * .1;
     return { staff_cost: sc, staff_price: sp, indirect: ind, overhead: oh, own: sc + x[0] + x[1] + oh, cost: sp + x[0] + x[1] + ind }; };
