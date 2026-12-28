@@ -105,10 +105,14 @@ async function switchTo(v) { // opens the main quote ('main') or one of its scen
   totals = null; if (!await openDraft(p, 'revise')) return; if (s) applyScenario(draft, s);
   loadScTotals(p.id); if (location.hash === '#quotes') H.render(); else H.go('quotes');
 }
+// The kind and client as they were last saved, while an open quote is being revised. Null for anything else.
+const savedOf = d => d.mode === 'revise' ? q.projects.find(x => x.id === d.project_id) || null : null;
+const kindChanged = d => { const p = savedOf(d); return !!p && !d.scn && p.type !== d.type; };
 const scnPanel = d => { // the comparison table at the top of the editor; its figures are filled in by paintScn
   const p = q.projects.find(x => x.id === d.project_id), list = scOf(d.project_id), M = seesMoney(), cur = d.scn || 'main';
   const cols = [['main', mainName(p)], ...list.map(x => [x.id, x.name])];
   const head = cols.map(([id, nm]) => `<th class="n ${id === cur ? 'on' : ''}">${id === cur ? `<b>${esc(nm)}</b>` : `<button class="linkb" data-act="scn-open" data-v="${id}">${esc(nm)}</button>`}<small>${id === 'main' ? 'Main' : ''}${id === 'main' && id === cur ? ' · ' : ''}${id === cur ? 'on screen' : ''}</small></th>`).join('');
+  if (kindChanged(d)) return `<div class="panel" id="scn"><div class="hd"><h2>Scenarios</h2></div><div class="bd"><p class="note" style="margin:0">You are changing the kind. Save it first, and the scenarios come back with their new figures.</p></div></div>`;
   return `<div class="panel" id="scn"><div class="hd"><h2>Scenarios</h2><button data-act="scn-add">Add scenario</button></div>
     ${list.length ? `<div class="scroll"><table class="scn"><thead><tr><th></th>${head}</tr></thead><tbody id="scn-body"></tbody></table></div>
     <div class="bd row" style="border-top:1px solid var(--line);gap:8px"><span class="note" style="margin-right:auto">Only the main scenario counts for Capacity and Schedule, and it becomes the project when the quote is won.</span>
@@ -210,6 +214,7 @@ function viewBuilder() {
   const sibs = q.projects.filter(x => x.type !== 'internal' && d.client && x.client_id === d.client && x.id !== d.project_id);
   const owners = H.db.people.filter(x => (H.activeOn(x, T) && ownerLevel(x)) || x.id === d.owner);
   const team = H.db.people.filter(x => (H.activeOn(x, T) && (x.can_coordinate ?? !['none', 'time'].includes(x.access_level))) || d.coord.includes(x.id));
+  const KC = m === 'new' || (m === 'revise' && M && !d.scn), KL = KC ? '' : `disabled title="${d.scn ? 'Edited on the main scenario' : m === 'revise' ? 'Changed by the owner or an admin' : 'Fixed once the quote is won'}"`; // kind and client stay open while it is a quote
   const S = !!d.scn, SL = S ? 'disabled title="Edited on the main scenario"' : ''; // a scenario has its own dates, description, lines and pricing; the rest belongs to the project
   return `<a class="back" href="#quotes">← Quotes</a>
   <div class="row spread"><div><h1>${title}${m === 'revise' && scOf(d.project_id).length ? ` <span class="pill">${esc(scName(d))}</span>` : ''}</h1><p class="sub">${S ? 'You are editing a scenario. It is saved beside the quote and changes nothing else until you make it the main one.' : sub}</p></div>
@@ -219,8 +224,8 @@ function viewBuilder() {
   <div class="cols"><div class="stack">
     <div class="panel" id="qs-project"><div class="hd"><h2>Project</h2></div><div class="bd stack" style="gap:12px"><div class="fields">
       <label class="f wide">Project name<input id="b-name" data-k="name" value="${esc(d.name)}" placeholder="e.g. Port Congestion Outlook" ${SL}></label>
-      <label class="f">Kind<select id="b-type" data-k="type" ${m === 'new' ? '' : 'disabled'}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal and misc. project (no price)</option></select></label>
-      ${int ? '' : `<label class="f">Client<select id="b-client" data-k="client" ${m === 'new' ? '' : 'disabled'}><option value="" ${d.client ? '' : 'selected'}>Choose a client…</option>${q.clients.map(x => `<option value="${x.id}" ${d.client === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${m === 'new' ? `<option value="__new" ${d.client === '__new' ? 'selected' : ''}>+ Add a new client…</option>` : ''}</select></label>${d.client === '__new' ? `<label class="f">New client name<input id="b-newclient" data-k="newClient" value="${esc(d.newClient || '')}" placeholder="Client name"></label>` : ''}`}
+      <label class="f">Kind<select id="b-type" data-k="type" ${KL}><option value="client" ${int ? '' : 'selected'}>Client project</option><option value="internal" ${int ? 'selected' : ''}>Internal and misc. project (no price)</option></select></label>
+      ${int ? '' : `<label class="f">Client<select id="b-client" data-k="client" ${KL}><option value="" ${d.client ? '' : 'selected'}>Choose a client…</option>${q.clients.map(x => `<option value="${x.id}" ${d.client === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${KC ? `<option value="__new" ${d.client === '__new' ? 'selected' : ''}>+ Add a new client…</option>` : ''}</select></label>${d.client === '__new' ? `<label class="f">New client name<input id="b-newclient" data-k="newClient" value="${esc(d.newClient || '')}" placeholder="Client name"></label>` : ''}`}
       <label class="f">Owner<select id="b-owner" data-k="owner" ${(M || m === 'new') && !S ? '' : 'disabled'}><option value="" ${d.owner ? '' : 'selected'}>Choose an owner…</option>${owners.map(x => `<option value="${x.id}" ${d.owner === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="f">Start${dateField('b-start', 'data-k="start"', d.start)}</label>
       <label class="f">End${dateField('b-end', 'data-k="end"', d.end)}</label>
@@ -323,15 +328,29 @@ function paint() {
   const ps = $('#b-paysum'); if (ps && M) { const tt = sum(d.payments, x => (+x.service || 0) + (+x.pass || 0)), df = price - tt;
     ps.innerHTML = d.payments.length ? `Schedule adds up to <b>${money(tt)}</b> of a price of ${money(price)}. ${Math.abs(df) < 1 ? 'It matches.' : `<span class="neg">${money(Math.abs(df))} ${df > 0 ? 'still to schedule' : 'too much'}.</span>`}` : ''; }
 }
-async function save() {
+// Changing the kind of a saved quote asks first, and says what is removed for good.
+function askKind(d) {
+  const p = savedOf(d), n = scOf(d.project_id).length, all = n ? ' This applies to its ' + (n + 1) + ' scenarios.' : '', li = [];
+  if (d.type === 'internal') {
+    li.push(`The client, ${esc(clientName(p))}, is removed from it.`, `The target price, pricing adjustment and indirect are removed.${all}`);
+    if (d.payments.length) li.push(`The payment schedule is removed (${d.payments.length} instalment${d.payments.length === 1 ? '' : 's'}).`);
+    if (p.follow_on_of) li.push('It is no longer marked as a follow-on.');
+    li.push('The people, hours and costs stay. The budget is worked out at cost, with no price.');
+  } else li.push(`It becomes a quote for ${esc(d.client === '__new' ? d.newClient.trim() : (q.clients.find(c => c.id === d.client) || {}).name || 'the client')}.`,
+    `The price is worked out from client rates, with ${pct(d.indirect)} indirect.${n ? ' The other scenarios start from the default indirect.' : ''}`, 'The people, hours and costs stay.');
+  dlg(d.type === 'internal' ? 'Change this quote to an internal project?' : 'Change this plan to a client project?', `<ul class="chg">${li.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p style="margin:0"><b>${d.type === 'internal' ? 'This is definitive: what is removed does not come back.' : 'Once the quote is won, the kind and the client are definitive.'}</b> ${d.type === 'internal' ? 'You can change the kind back while it is still open, but you would have to enter the client, price and payments again.' : 'Until then you can still change them here.'}</p>`, d.type === 'internal' ? 'Change to internal' : 'Change to client project', 'kind-go');
+}
+async function save(sure) {
   const d = draft, m = d.mode, per = periods(d); if (saving) return;
   if (!d.name.trim()) { toast('Give the project a name first'); $('#b-name').focus(); return; }
-  if (d.type !== 'internal' && m === 'new') { if (d.client === '__new' ? !(d.newClient || '').trim() : !d.client) { toast(d.client === '__new' ? 'Type the new client’s name' : 'Choose a client first'); $(d.client === '__new' ? '#b-newclient' : '#b-client').focus(); return; } }
+  if (d.type !== 'internal' && (m === 'new' || m === 'revise')) { if (d.client === '__new' ? !(d.newClient || '').trim() : !d.client) { toast(d.client === '__new' ? 'Type the new client’s name' : 'Choose a client first'); $(d.client === '__new' ? '#b-newclient' : '#b-client').focus(); return; } }
   if (!d.owner) { toast('Choose an owner'); $('#b-owner').focus(); return; }
   if (!per.length) { toast('Set a start and an end date'); $('#b-start').focus(); return; }
   if (d.staffing.some(l => (+l.hours || 0) > 0 && !l.person_id && !l.role_id)) { toast('Choose a person or a role for every line with hours'); return; }
   if (d.staffing.some(l => l.ask || outside(l, per) > 0)) { toast('Some hours fall outside the project dates. Sort them out in Hours by half-month first'); return; }
   if (m === 'correct' && !d.reason.trim()) { toast('Add a short reason for the correction'); $('#b-reason').focus(); return; }
+  if (kindChanged(d) && sure !== true) { askKind(d); return; }
   saving = true; const { data: newId, error } = d.scn ? await sb.rpc('scenario_save', { p_project: d.project_id, p_id: d.scn, p_name: scName(d), p_payload: payloadOf(d) }) : await sb.rpc('save_budget', { payload: payloadOf(d) }); saving = false;
   if (error) { fail('Could not save', error); return; }
   const to = leave, stay = (m === 'new' && !to) || (m === 'revise' && (d.scn || scOf(d.project_id).length) && (!to || to.startsWith('scn:'))); leave = null; // a new quote, and a quote with scenarios, stays open in the editor: to add scenarios, or to go on comparing
@@ -426,6 +445,7 @@ document.addEventListener('click', async e => {
   else if (a === 'fitdraft') { if (!totals) return; if (!d.payments.length) d.payments.push({ label: 'On delivery', service: 0, pass: 0, due: d.end || '' });
     const l = d.payments[d.payments.length - 1], rest = sum(d.payments, x => (+x.service || 0) + (+x.pass || 0)) - (+l.service || 0); l.service = Math.max(0, Math.round((+totals.price || 0) - rest)); H.render(); }
   else if (a === 'save') await save();
+  else if (a === 'kind-go') { closeDlg(); await save(true); }
   else if (a === 'cancel') { const back = d.project_id ? 'project-' + d.project_id : 'quotes'; draft = null; totals = null; leave = null; H.go(back); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && cal) closeCal(); });
@@ -436,7 +456,11 @@ document.addEventListener('change', e => {
     const typed = parseUS(t.value); if (typed && typed !== d[k]) { t.value = usd(d[k]); toast(k === 'start' ? 'Start moved to ' + dlabel(d[k]) + '. Projects start on the 1st or the 16th' : 'End moved to ' + dlabel(d[k]) + '. Projects end on the 15th or the last day of the month'); }
     if (d._drawn && (d._drawn.start !== d.start || d._drawn.end !== d.end)) { d.staffing.forEach(l => { if (l.dist && !l.ask && d._drawn.start) l.ask = { start: d._drawn.start }; }); H.render(); }
   }
-  else if (k === 'type' || k === 'client' || k === 'cat' || k === 'who') H.render();
+  else if (k === 'type' || k === 'client' || k === 'cat' || k === 'who') {
+    if (k === 'type' && d.type === 'client' && kindChanged(d)) d.indirect = H.settings.default_indirect_pct ?? 0.10; // an internal plan has none
+    if (k === 'type' || k === 'client') { const fo = d.followOn && q.projects.find(x => x.id === d.followOn); if (fo && d.type === 'client' && fo.client_id !== d.client) d.followOn = ''; } // a follow-on belongs to the same client
+    H.render();
+  }
 });
 document.addEventListener('input', e => {
   const t = e.target, k = t.dataset.k, d = draft; if (!d || t.dataset.role || !(k || t.dataset.c)) return; let V = t.value;

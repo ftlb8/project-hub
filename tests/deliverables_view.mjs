@@ -196,6 +196,7 @@ await sa({ end: '09/01/2026' }); check('super: end before start is blocked', !wr
 await sa({ start: '10/05/2026' }); check('super: a start off the half-month is blocked', !writes.length && /1st or the 16th/.test(toasts[0]));
 await sa({ end: '01/20/2027' }); check('super: an end off the half-month is blocked', !writes.length && /15th or the last day/.test(toasts[0]));
 await sa({ type: 'client', client: 'k1', name: '  Delta  ' }); check('super: internal to client saves kind, client and trimmed name in one update', writes.length === 1 && writes[0].t === 'projects' && writes[0].op === 'update' && writes[0].row.type === 'client' && writes[0].row.client_id === 'k1' && writes[0].row.name === 'Delta' && writes[0].eq.join() === 'id,p4' && /saved/.test(toasts[0]));
+check('super: a blank description is saved as empty, not as missing', writes[0].row.description === '');
 ann.is_super = false; await sa({ type: 'client', client: 'k1' }); check('super: a plain admin cannot save through this button', !writes.length);
 await click('p-hd', ''); reset();
 await as(olu); html = await page('p1'); check('active project page (owner): one primary, one colour block at most', html.split('<a class="back"').slice(1).every(t => primaries(t) === 1 && colourBlocks(t) <= 1)); // true on every tab

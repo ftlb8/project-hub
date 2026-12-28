@@ -261,7 +261,7 @@ function viewProject(id) {
       ${ed && H.isAdmin() ? fact('Product', `<label class="row" style="gap:8px"><input type="checkbox" id="p-product" data-proj="${id}" ${p.is_product ? 'checked' : ''}><span>This is also a product</span></label>`) : ''}
       ${parent ? fact('Follow-on of', `<a class="lnk" href="#project-${parent.id}">${esc(parent.name)}</a>`) : ''}${kids.length ? fact('Follow-on projects', kids.map(k => `<a class="lnk" href="#project-${k.id}">${esc(k.name)}</a>`).join(', ')) : ''}</dl>
       ${ed && H.me.is_super ? superEdit(p) : ''}
-      <p class="note" style="margin:0">${ed ? 'Programme' + (H.isAdmin() ? ' and product' : '') + ' are saved as soon as you change them.' + (H.me.is_super ? '' : ' Dates, owner and coordinators are changed with “' + (p.stage === 'quote' ? 'Revise quote' : 'Reforecast') + '”.') : `Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}`}</p></div></div>`;
+      <p class="note" style="margin:0">${ed ? 'Programme' + (H.isAdmin() ? ' and product' : '') + ' are saved as soon as you change them.' + (H.me.is_super ? '' : (p.stage === 'quote' ? ' Kind, client, dates' : ' Dates') + ', owner and coordinators are changed with “' + (p.stage === 'quote' ? 'Revise quote' : 'Reforecast') + '”.') : `Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}`}</p></div></div>`;
   const stage = fin ? '(final)' : st ? '(forecast)' : '(budget)';
   const stats = !m ? `
     <div class="stat"><span>Staff hours budgeted</span><b>${hrs(s.hours)}</b><small>${s.lines.length} people or roles</small></div>
@@ -405,7 +405,7 @@ document.addEventListener('click', async e => {
     if (ed <= sd) return stop('sa-end', 'The end date is before the start date');
     if (!['01', '16'].includes(sd.slice(8))) return stop('sa-start', 'Projects start on the 1st or the 16th of a month');
     const last = new Date(Date.UTC(+ed.slice(0, 4), +ed.slice(5, 7), 0)).getUTCDate(); if (+ed.slice(8) !== 15 && +ed.slice(8) !== last) return stop('sa-end', 'Projects end on the 15th or the last day of a month');
-    const row = { name, type, client_id: client, stage: $('#sa-stage').value, owner_id: $('#sa-owner').value, start_date: sd, end_date: ed, description: $('#sa-desc').value.trim() || null };
+    const row = { name, type, client_id: client, stage: $('#sa-stage').value, owner_id: $('#sa-owner').value, start_date: sd, end_date: ed, description: $('#sa-desc').value.trim() };
     const changed = Object.keys(row).filter(k => (row[k] ?? null) !== (p[k] ?? null)); if (!changed.length) { toast('Nothing changed'); return; }
     if ((changed.includes('type') || changed.includes('stage')) && !confirm('Change the ' + changed.filter(k => k === 'type' || k === 'stage').map(k => k === 'type' ? 'kind' : 'stage').join(' and ') + ' of ' + p.name + '? Budgets, prices and payment schedules are not recalculated.')) return;
     const { error } = await sb.from('projects').update(row).eq('id', v); if (error) return fail('Could not save the project', error);

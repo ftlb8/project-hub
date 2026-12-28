@@ -30,5 +30,10 @@ for (const who of people) { me = who;
     const sumHtml = els['#b-sum'].innerHTML + els['#b-mar'].innerHTML;
     console.log(who.access_level, mode || 'new', bad(html), bad(sumHtml), who.access_level === 'coord' && /Suggested price|Margin<|Indirect %|Payment schedule|Price to quote/.test(html + sumHtml) ? 'MONEY LEAK' : '', mode === 'revise' ? (/outside the project dates/.test(els['#b-m-0'].innerHTML) ? 'outside-hours flagged' : 'NO outside flag') : '');
   } }
+// Kind and client: open while it is a quote for people who set the price, locked for coordinators and once won.
+const lock = h => ['b-type', 'b-client'].map(k => /disabled/.test(h.match(new RegExp(`<select id="${k}"[^>]*>`))[0]) ? 'locked' : 'open').join('/');
+const want = [['a', 'revise', 'open/open'], ['b', 'revise', 'locked/locked'], ['a', 'reforecast', 'locked/locked'], ['a', 'correct', 'locked/locked']];
+let bads = 0;
+for (const [id, mode, exp] of want) { me = people.find(p => p.id === id); await pg._draft(tables.projects[0], mode); const got = lock(pg.view()); if (got !== exp) bads++; console.log(got === exp ? 'ok' : 'FAIL', 'kind/client', me.access_level, mode, got); }
 console.log('rpcs', [...new Set(rpcs)].join(','));
-process.exit(0);
+process.exit(bads ? 1 : 0);
