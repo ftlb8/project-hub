@@ -20,17 +20,34 @@ type Announce = { period_start: string; label: string; due_by: string };
 type Plan = { channel: string | null; test_email: string | null; announce: Announce | null;
   people: { person_id: string; name: string; email: string; items: Item[] }[] };
 
+const LINK = "<" + HUB_URL + "|Log my time in Meticulus>";
+
 // The channel post when a half-month opens for logging.
 const announcement = (a: Announce) =>
-  "Time logging is open for *" + a.label + "*. Please log your time by " + a.due_by + ".\n<" + HUB_URL + "|Open My time in Meticulus>";
+  "Hi everyone :wave: Time logging is now open for *" + a.label + "*. Please log your time in Meticulus by *" + a.due_by + "*. Thank you! :pray:\n" + LINK;
 
 // The weekly message to one person, only about late half-months.
 function message(name: string, late: Item[]) {
-  const lines = ["Hi " + name.split(" ")[0] + ","];
-  if (late.length === 1) lines.push("Your time log for *" + late[0].label + "* is late. It was due " + late[0].due_by + ".");
-  else lines.push("Your time logs for these half-months are late:\n" + late.map((i) => "• *" + i.label + "* (was due " + i.due_by + ")").join("\n"));
-  lines.push("<" + HUB_URL + "|Open My time in Meticulus>");
-  return lines.join("\n");
+  const hi = "Hi " + name.split(" ")[0] + " :wave: Friendly reminder: ";
+  const body = late.length === 1
+    ? hi + "your time log for *" + late[0].label + "* hasn't been filled in yet (it was due " + late[0].due_by + "). Could you add it when you get a chance? Thanks!"
+    : hi + "a few of your time logs haven't been filled in yet:\n" + late.map((i) => "• *" + i.label + "* (due " + i.due_by + ")").join("\n") + "\nCould you catch up when you get a chance? Thanks!";
+  return body + "\n" + LINK;
+}
+
+// Sample half-months for a test, counted back from today: the one that opened most recently, and the one before it.
+function samples(): { announce: Announce; late: Item } {
+  const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
+  const fmtMon = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short" });
+  const half = (y: number, m: number, first: boolean) => {
+    const start = new Date(Date.UTC(y, m, first ? 1 : 16)), end = first ? new Date(Date.UTC(y, m, 15)) : new Date(Date.UTC(y, m + 1, 0));
+    const due = new Date(end.getTime() + 7 * 86400000);
+    return { period_start: start.toISOString().slice(0, 10), label: fmtMon(start) + " " + start.getUTCDate() + "–" + end.getUTCDate(), due_by: fmtDay(due) };
+  };
+  const t = new Date(), y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
+  const last = d >= 16 ? half(y, m, true) : half(y, m - 1, false);       // closed most recently
+  const prev = d >= 16 ? half(y, m - 1, false) : half(y, m - 1, true);   // the one before
+  return { announce: last, late: { kind: "late", ...prev } };
 }
 
 Deno.serve(async (req) => {
@@ -41,18 +58,29 @@ Deno.serve(async (req) => {
   const token = Deno.env.get("SLACK_BOT_TOKEN");
   const body = await req.json().catch(() => ({}));
   if (body && typeof body.test_email === "string" && body.test_email) {
-    // a test asked for by an admin from Settings: one message, to that admin only
-    let note = "";
-    if (!token) note = "The Slack token is not set";
+    // A test asked for by an admin from Settings: the late-log message as a DM to that admin, and the
+    // "logging is open" post in the channel set in Settings, both with sample half-months and marked as a test.
+    const notes: string[] = [];
+    const ex = samples();
+    if (!token) notes.push("The Slack token is not set");
     else {
       const u = await slack("users.lookupByEmail", token, { email: body.test_email });
-      if (!u.ok) note = "Not found in Slack by email (" + u.error + ")";
+      if (!u.ok) notes.push("You were not found in Slack by email (" + u.error + ")");
       else {
         const m = await slack("chat.postMessage", token, { channel: u.user.id, unfurl_links: "false",
-          text: "This is a test from Meticulus. Reminders to log time will arrive like this, as a direct message. <" + HUB_URL + "|Open My time>" });
-        if (!m.ok) note = "Slack refused the message (" + m.error + ")";
+          text: "_Test: this is how a late-log reminder looks._\n" + message(u.user.real_name || u.user.name || "there", [ex.late]) });
+        if (!m.ok) notes.push("Slack refused the direct message (" + m.error + ")");
+      }
+      const ch = await db.from("settings").select("value").eq("key", "time_reminders_channel").maybeSingle();
+      const channel = ch.data && typeof ch.data.value === "string" ? ch.data.value : "";
+      if (!channel) notes.push("No channel is set for the channel post");
+      else {
+        const m = await slack("chat.postMessage", token, { channel, unfurl_links: "false",
+          text: "_Test: this is how the post looks when logging opens._\n" + announcement(ex.announce) });
+        if (!m.ok) notes.push("Slack refused the channel post (" + m.error + (m.error === "not_in_channel" ? ": add the app to the channel first" : "") + ")");
       }
     }
+    const note = notes.join("; ");
     await db.rpc("reminder_test_done", { p_ok: !note, p_note: note });
     return json({ test: true, ok: !note, problem: note || undefined });
   }

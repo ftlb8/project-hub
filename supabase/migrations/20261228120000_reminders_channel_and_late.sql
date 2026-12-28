@@ -5,7 +5,8 @@
 --     once a week, on Tuesday. One message lists all their late half-months.
 -- Both follow the same switch and trial email in Settings. While a trial email is filled in, the channel post
 -- goes to that person as a direct message instead of the channel, so it can be checked first.
-insert into public.settings (key, value) values ('time_reminders_channel', '"C05J3NYGSQM"') on conflict (key) do nothing;
+-- The channel starts as a test channel; Felipe switches it to the team channel in Settings when going live.
+insert into public.settings (key, value) values ('time_reminders_channel', '"C0BUNC45YT1"') on conflict (key) do nothing;
 delete from public.settings where key = 'time_remind_every_days';
 
 create table public.time_announcements (
