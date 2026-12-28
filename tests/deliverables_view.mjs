@@ -44,7 +44,7 @@ window.Hub = { sb: { from: chain, rpc }, $: s => document.querySelector(s), esc:
   today: () => today, toast: m => toasts.push(m), fail(w, e) { fails.push(w + ': ' + (e && e.message)); window.Hub.toast(w + ': ' + (e && e.message)); }, render() { rendered++; }, reloadAll: async () => { for (const p of Object.values(window.Hub.pages)) if (p.load) await p.load(); }, go() {}, period, settings: {},
   data: { projects, coords, clients: [{ id: 'k1', name: 'Acme' }], programmes: [{ id: 'g1', name: 'Northwind Series', client_id: 'k1' }] }, pages: { time: {} }, db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), activeOn: () => true,
   isAdmin: () => me.access_level === 'admin', seesAll: () => ['admin', 'padmin'].includes(me.access_level), get me() { return me; } };
-await import('../web/projects.js'); await import('../web/deliveries.js'); await import('../web/home.js');
+await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/deliveries.js'); await import('../web/home.js');
 const pg = window.Hub.pages, H = window.Hub;
 let fl = 0; const check = (name, ok) => { if (!ok) fl++; console.log(ok ? 'ok  ' : 'FAIL', name); };
 const count = (s, re) => (s.match(re) || []).length;
@@ -162,27 +162,12 @@ await click('dl-delno'); await click('dl-del', 'v2'); reset(); await click('dl-d
 reset(); await fire('change', { dataset: { paydel: 'y2' }, value: 'v3' }); check('payments: "Raised when" saves on change to deliverable_id', writes.length === 1 && writes[0].t === 'payments' && JSON.stringify(writes[0].row) === '{"deliverable_id":"v3"}' && writes[0].eq.join() === 'id,y2');
 reset(); await fire('change', { dataset: { paydel: 'y2' }, value: '' }); check('payments: "On a date" clears deliverable_id', JSON.stringify(writes[0].row) === '{"deliverable_id":null}');
 
-/* ---------- signing ---------- */
+/* ---------- signing: the buttons are on the page, the check itself is covered by quote_stages.mjs ---------- */
 await as(ann); html = await page('p3');
-check('sign: client quote shows the contract link field (optional, placeholder) and Signed on with today, next to Signed price', /Signed price/.test(html) && /Link to the signed contract \(optional\)<input id="sign-url"[^>]*placeholder="Paste the Drive or Dropbox link, or add it later" value="https:\/\/example.com\/c"/.test(html) && !/id="sign-url"[^>]*required/.test(html) && /Signed on<span class="dt"><input id="sign-on"[^>]*value="11\/28\/2026"/.test(html) && /data-for="sign-on"/.test(html));
-check('sign: the signed price comes before the link and the date, the won button after', html.indexOf('signed-price') < html.indexOf('sign-url') && html.indexOf('sign-url') < html.indexOf('sign-on') && html.indexOf('sign-on') < html.indexOf('data-o="won"'));
-check('sign: quote page has one primary button and at most one colour block', primaries(html) === 1 && colourBlocks(html) <= 1);
-tables.project_money = {}; await as(ann); html = await page('p3'); check('sign: no stored link means an empty field', /id="sign-url"[^>]*value=""/.test(html)); tables.project_money = { contract_url: 'https://example.com/c' }; await as(ann); await page('p3');
-const won = async (url, on, price) => { reset(); els['#sign-url'] = { ...mk(), value: url }; els['#sign-on'] = { ...mk(), value: on }; els['#signed-price'] = { ...mk(), value: price == null ? '' : String(price) }; await click('p-stage', 'p3', { o: 'won' }); };
-await won('', '11/20/2026', 42000); check('sign: no link is allowed and sends null', calls().length === 1 && calls()[0].n === 'sign_project' && calls()[0].args.p_contract_url === null && calls()[0].args.p_signed_on === '2026-11-20' && /Marked as won/.test(toasts[0]));
-await won('   ', '11/20/2026'); check('sign: a blank link counts as no link', calls().length === 1 && calls()[0].args.p_contract_url === null);
-await won('dropbox.com/x', '11/20/2026'); check('sign: link without http:// or https:// is blocked', !calls().length && /http:\/\/ or https:\/\//.test(toasts[0]) && els['#sign-url'].focused);
-await won('https://x.example/c', 'soon'); check('sign: a bad date is blocked and focused', !calls().length && /MM\/DD\/YYYY/.test(toasts[0]) && els['#sign-on'].focused);
-await won('https://x.example/c', '12/01/2026'); check('sign: a future date is blocked', !calls().length && /future/.test(toasts[0]));
-await won('  https://x.example/c  ', '11/20/2026', 42000);
-check('sign: sign_project called with price, trimmed link and date (set_stage not used)', calls().length === 1 && calls()[0].n === 'sign_project' && JSON.stringify(calls()[0].args) === JSON.stringify({ p_project: 'p3', p_signed_price: 42000, p_contract_url: 'https://x.example/c', p_signed_on: '2026-11-20' }) && /Marked as won/.test(toasts[0]));
-await won('http://x.example/c', '11/28/2026'); check('sign: no price typed sends null, http:// accepted, today accepted', calls()[0].args.p_signed_price === null && calls()[0].args.p_contract_url === 'http://x.example/c' && calls()[0].args.p_signed_on === '2026-11-28');
-await won('https://x.example/c', '11/20/2026'); reset(); errs['rpc.sign_project'] = { message: 'Add the link to the signed contract before marking this project as won' }; await click('p-stage', 'p3', { o: 'won' });
-check('sign: a database refusal is shown', fails.length === 1 && /before marking this project as won/.test(toasts[0]));
-html = await page('p4'); check('sign: internal project has no link or date field and keeps the price-free flow', !/sign-url|Signed on|Link to the signed contract/.test(html) && /Approve and start/.test(html));
-reset(); els['#sign-url'] = { ...mk(), value: 'should not be read' }; await click('p-stage', 'p4', { o: 'won' }); check('sign: internal project calls sign_project without a link or date', calls().length === 1 && calls()[0].n === 'sign_project' && JSON.stringify(calls()[0].args) === JSON.stringify({ p_project: 'p4', p_signed_price: null, p_contract_url: null, p_signed_on: null }));
-reset(); await click('p-stage', 'p3', { o: 'lost' }); await click('p-stage', 'p1', { o: 'completed' });
-check('sign: lost and completed still use set_stage', calls().length === 2 && calls().every(r => r.n === 'set_stage') && calls()[0].args.p_action === 'lost' && calls()[1].args.p_action === 'completed' && !('p_signed_price' in calls()[0].args));
+check('sign: client quote has Mark as won and Mark as lost by the title, and no form on the page', /data-act="qw-won" data-v="p3">Mark as won/.test(html) && /data-act="qw-lost" data-v="p3">Mark as lost/.test(html) && !/id="qw-price"|id="sign-url"/.test(html));
+window.Hub.proj.setTab('overview'); const oneTab = pg.project.view('project-p3'); check('sign: quote page has one primary button and at most one colour block', primaries(oneTab) === 1 && colourBlocks(oneTab) <= 1);
+html = await page('p4'); check('sign: internal plan is approved or dropped', /Approve and start/.test(html) && />Drop</.test(html));
+reset(); await click('p-stage', 'p1', { o: 'completed' }); check('sign: completed uses set_stage', calls().length === 1 && calls()[0].n === 'set_stage' && calls()[0].args.p_action === 'completed');
 await as(bea); html = await page('p3'); check('sign: coordinators do not see signing fields', !/sign-url|Signed on|Signed price/.test(html));
 /* ---------- super admin: change any field ---------- */
 globalThis.confirm = () => true;

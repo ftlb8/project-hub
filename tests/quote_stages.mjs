@@ -1,0 +1,53 @@
+// Quote stages: list, board, stage menu, the check before won, the reason for lost, reopening, Won and lost, and Capacity. Fake data, no network.
+const els = {}; const mk = () => ({ innerHTML: '', textContent: '', hidden: false, value: '', disabled: false, checked: false, dataset: {}, style: {}, focus() { this.focused = true; }, remove() { this.gone = true; }, insertAdjacentHTML(w, h) { this.added = h; }, classList: { add() {}, remove() {}, toggle() {} } });
+const listeners = {}; let dlgHtml = '';
+globalThis.document = { querySelector: s => /^#qw-(ok|yes|di|per|err)$/.test(s) && !dlgHtml.includes(`id="${s.slice(1)}"`) ? null : /,/.test(s) ? null : s === '#cal' || s === '#smenu' || s === '#ask' ? null : els[s] || (els[s] = mk()), querySelectorAll: () => [], contains: () => false, activeElement: null, addEventListener(n, f) { (listeners[n] = listeners[n] || []).push(f); } };
+globalThis.window = { addEventListener() {} }; globalThis.location = { hash: '#quotes' }; const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const period = { pi: iso => (+iso.slice(0, 4)) * 24 + (+iso.slice(5, 7) - 1) * 2 + (+iso.slice(8, 10) > 15 ? 1 : 0), pOf: n => { const y = Math.floor(n / 24), r = n % 24; return y + '-' + String(Math.floor(r / 2) + 1).padStart(2, '0') + '-' + (r % 2 ? '16' : '01'); }, endP: s => s, phead: s => `<th>${s}</th>` };
+const people = [['a', 'Ann Admin', 'admin'], ['o', 'Olu Owner', 'owner'], ['b', 'Bea Novak', 'coord']].map(([id, name, access_level]) => ({ id, name, access_level, weekly_hours: 40, project_share: .8 }));
+let me = people[0], toasts = [], fails = [], rpcs = [], errs = {};
+const P = (id, stage, quote_stage, x) => ({ id, name: 'Quote ' + id, code: 'P-' + id, type: 'client', client_id: 'k', stage, quote_stage, dates_assumed: false, owner_id: 'o', start_date: '2027-02-01', end_date: '2027-03-31', won_on: null, lost_on: null, ...x });
+const projects = [P('1', 'quote', 'draft', { dates_assumed: true }), P('2', 'quote', 'sent'), P('3', 'quote', 'likely', { type: 'internal', client_id: null }), P('4', 'active', 'sent', { won_on: '2026-12-01' }), P('5', 'lost', 'likely', { lost_on: '2026-12-10' }), P('6', 'lost', 'sent', { lost_on: '2024-01-10' }), P('7', 'quote', 'hold')];
+const ov = Object.fromEntries(projects.map(p => [p.id, { project_id: p.id, hours: 80, actual_hours: 40, hours_assumed: true, price: 10000, lines: [{ person_id: 'b', hours: 80 }] }]));
+const events = [{ id: 'e1', project_id: '5', kind: 'lost', from_stage: 'likely', to_stage: 'lost', reason: 'price', note: 'Too <b>high</b>', changed_by: 'a', changed_at: '2026-12-10T10:00:00Z' }];
+const chain = d => { const o = { select: () => o, order: () => o, then: g => Promise.resolve({ data: d, error: null }).then(g) }; return o; };
+const H = globalThis.window.Hub = { sb: { from: t => chain(t === 'quote_events' ? events : []), rpc: (n, args) => { rpcs.push({ n, args }); return Promise.resolve({ data: null, error: errs[n] || null }); } }, $: s => document.querySelector(s), esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
+  money: n => '$' + Math.round(n), pct: n => Math.round(n * 100) + '%', MON, dlabel: s => s || '–', usd: s => s ? s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4) : '', parseUS: v => { const m = /^\s*(\d\d?)\/(\d\d?)\/(\d{4})\s*$/.exec(v || ''); return m ? m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') : null; },
+  today: () => '2026-12-28', toast: m => toasts.push(m), fail: (w, e) => fails.push(w + ': ' + e.message), render() {}, num: v => parseFloat(String(v).replace(/[^0-9.\-]/g, '')) || 0, mval: v => '$' + v, period, pages: {}, P: id => people.find(p => p.id === id), R: () => null, TM: () => null, avail: () => 60, activeOn: () => true,
+  isAdmin: () => me.access_level === 'admin', seesAll: () => me.access_level === 'admin', get me() { return me; }, db: { people }, scn: { of: () => [], mainName: () => 'Base' }, proj: { ov: () => ov, pays: () => [], dateField: (id, a, v) => `<input id="${id}" value="${v}">`, refresh: async () => {}, stageName: p => H.quote.label(p) },
+  data: { projects, versions: [], vmoney: {}, clients: [{ id: 'k', name: 'Acme' }], cap: projects.filter(p => ['quote', 'active'].includes(p.stage)).map(p => ({ project_id: p.id, stage: p.stage, person_id: 'b', role_id: null, period_start: '2026-12-16', hours: 10 })) } };
+await import('../web/pipeline.js'); await import('../web/planning.js');
+let bad = 0; const check = (n, ok) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n); };
+const clean = h => !/undefined|NaN|\[object/.test(h), open = () => projects.filter(p => p.stage === 'quote');
+const fire = async (n, t) => { const target = { closest: s => s === '[data-act]' && t.dataset && t.dataset.act ? target : null, classList: { add() {}, remove() {} }, focus() {}, ...t }; for (const f of listeners[n] || []) await f({ target, preventDefault() {} }); };
+const click = async (act, v, x) => { await fire('click', { dataset: { act, v, ...x } }); dlgHtml = (els['#app'] || {}).added || dlgHtml; };
+const set = o => { for (const [k, v] of Object.entries(o)) els['#' + k] = { ...mk(), ...(typeof v === 'object' ? v : { value: v }) }; }, reset = () => { toasts = []; fails = []; rpcs = []; errs = {}; };
+await H.pages.closed.load();
+
+for (const who of people) { me = who; const coord = who.access_level === 'coord'; await H.pages.closed.load();
+  for (const v of ['list', 'board']) { store['hub.quotes.view'] = v; const h = H.quote.home(open());
+    check(`${who.access_level} ${v}: draws`, clean(h)); check(`${who.access_level} ${v}: ${coord ? 'no prices, no stage menus' : 'prices and stage menus'}`, coord ? !/\$\d/.test(h) && !/data-qstage|draggable="true"/.test(h) : /\$10000/.test(h) && /data-qstage/.test(h)); }
+  const c = H.pages.closed.view(); check(`${who.access_level} won and lost`, clean(c) && (coord ? /Not available/.test(c) && !/\$\d/.test(c) : /Win rate/.test(c))); check(`${who.access_level} won and lost: reopen ${who.access_level === 'admin' ? 'offered' : 'not offered'}`, /qw-reopen/.test(c) === (who.access_level === 'admin')); }
+me = people[0]; await H.pages.closed.load();
+let h = H.pages.closed.view(); check('won and lost: last 12 months by default, 1 of 2', /50%/.test(h) && !/Quote 6/.test(h)); check('won and lost: the note is escaped', /Too &lt;b&gt;/.test(h));
+await click('qw-span', 'all'); h = H.pages.closed.view(); check('won and lost: All adds the old one, without a reason', /Quote 6/.test(h) && /No reason saved/.test(h));
+
+reset(); await fire('change', { dataset: { qstage: '2' }, value: 'likely' }); check('menu: moves the stage', rpcs[0].n === 'set_quote_stage' && rpcs[0].args.p_stage === 'likely' && projects[1].quote_stage === 'likely');
+reset(); errs.set_quote_stage = { message: 'no' }; await fire('change', { dataset: { qstage: '2' }, value: 'hold' }); check('menu: a refusal puts the stage back', projects[1].quote_stage === 'likely' && fails.length === 1);
+reset(); const sel = { dataset: { qstage: '1' }, value: 'won' }; await fire('change', sel); dlgHtml = els['#app'].added; check('menu: Won opens the check and saves nothing', /Check before marking as won/.test(dlgHtml) && !rpcs.length);
+
+const form = x => set({ 'qw-start': '02/01/2027', 'qw-end': '03/31/2027', 'qw-price': '$9,500', 'qw-on': '12/20/2026', 'qw-url': '', 'qw-yes': { dataset: { v: '1' } }, 'qw-ok': { checked: true }, ...x });
+await click('qw-won', '1'); check('won: assumed dates need the confirmation box', /id="qw-ok"/.test(dlgHtml)); form({ 'qw-ok': { checked: false } }); await fire('change', { id: 'qw-ok' }); check('won: the button stays off until confirmed', els['#qw-yes'].disabled === true);
+form(); await fire('change', { id: 'qw-ok' }); check('won: confirmed, the button is on', els['#qw-yes'].disabled === false);
+const blocked = async (n, x) => { reset(); form(x); await click('qw-won-go', '1'); check('won: blocked, ' + n, !rpcs.length && els['#qw-err'].textContent); };
+await blocked('start off the half-month', { 'qw-start': '02/03/2027' }); await blocked('end off the half-month', { 'qw-end': '03/30/2027' }); await blocked('end before start', { 'qw-end': '01/31/2027' }); await blocked('no price', { 'qw-price': '' }); await blocked('signed in the future', { 'qw-on': '12/29/2026' }); await blocked('bad date', { 'qw-on': 'soon' }); await blocked('bad link', { 'qw-url': 'dropbox.com/x' });
+reset(); form({ 'qw-url': ' https://x.example/c ' }); await click('qw-won-go', '1'); check('won: sends the checked values', JSON.stringify(rpcs[0]) === JSON.stringify({ n: 'win_quote', args: { p_project: '1', p_start: '2027-02-01', p_end: '2027-03-31', p_dates_confirmed: true, p_signed_price: 9500, p_contract_url: 'https://x.example/c', p_signed_on: '2026-12-20' } }) && /Marked as won/.test(toasts[0]));
+reset(); form(); errs.win_quote = { message: 'Refused' }; await click('qw-won-go', '1'); check('won: a refusal is shown in the window', els['#qw-err'].textContent === 'Refused' && !toasts.length);
+await click('qw-won', '3'); check('internal plan: no price, date or link asked', !/qw-price|qw-on"|qw-url/.test(dlgHtml)); reset(); form(); await click('qw-won-go', '3'); check('internal plan: sends no price', rpcs[0].args.p_signed_price === null && rpcs[0].args.p_signed_on === null);
+await click('qw-lost', '2'); reset(); set({ 'qw-why': '', 'qw-note': '' }); await click('qw-lost-go', '2'); check('lost: needs a reason', !rpcs.length); set({ 'qw-why': 'timing', 'qw-note': ' later ' }); await click('qw-lost-go', '2'); check('lost: sends reason and note', rpcs[0].n === 'lose_quote' && rpcs[0].args.p_reason === 'timing' && rpcs[0].args.p_note === 'later');
+await click('qw-reopen', '5'); check('reopen: says which stage it goes back to', /at the stage Likely/.test(dlgHtml)); reset(); await click('qw-reopen-go', '5'); check('reopen: calls the database', rpcs[0].n === 'reopen_project');
+
+const cell = () => { const m = H.pages.capacity.view().match(/data-h="(\d+)"/g).map(x => +x.match(/\d+/)[0]); return Math.max(...m); }; // active 10 h; sent and likely 10 h each
+projects[1].quote_stage = 'sent'; check('capacity: Sent and Likely by default', cell() === 30); await click('pl-mode', 'none'); check('capacity: active only', cell() === 10); await click('pl-mode', 'likely'); check('capacity: + Likely', cell() === 20); await click('pl-mode', 'all'); check('capacity: all open quotes', cell() === 50); check('capacity: draws', clean(H.pages.capacity.view()));
+console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

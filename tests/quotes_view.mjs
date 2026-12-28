@@ -14,7 +14,7 @@ globalThis.window.Hub = { sb: { from: t => chain(tables[t] || []), rpc: (n, a) =
   $: s => document.querySelector(s), esc: s => String(s ?? ''), money: n => '$' + Math.round(n), pct: n => Math.round(n * 100) + '%', MON, dlabel: s => s || '–', usd: s => s || '', parseUS: () => null, today: () => '2026-11-28', toast() {}, fail(w, e) { console.log('FAIL', w, e.message); }, WK: 52 / 24,
   db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), avail: p => p.weekly_hours * p.project_share * 52 / 24, activeOn: () => true, isAdmin: () => false, seesAll: () => false, render() {},
   settings: { default_indirect_pct: .1, overhead_staff_pct: .3, overhead_other_pct: .1 }, get me() { return me; }, pages: {}, guard: null, go() {} };
-await import('../web/quotes.js');
+await import('../web/quotes.js'); await import('../web/pipeline.js');
 const pg = window.Hub.pages.quotes, bad = s => /undefined|NaN|\[object/.test(s) ? 'BAD ' + s.match(/.{60}(undefined|NaN|\[object).{40}/)[0] : 'ok';
 await pg.load();
 for (const who of people) { me = who; console.log(who.access_level, 'home', bad(pg.view()), /Price/.test(pg.view()) ? 'price shown' : 'no price'); }

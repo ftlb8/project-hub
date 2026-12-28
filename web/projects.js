@@ -39,8 +39,8 @@ const noBudget = s => s.budget != null ? !(+s.budget) : !(+s.hours) && !(+s.pro.
 const gname = id => (D().programmes || []).find(g => g.id === id);
 const pname = id => (H.P(id) || {}).name || '–';
 const cname = p => p.type === 'internal' ? 'Internal and misc.' : (D().clients.find(c => c.id === p.client_id) || {}).name || 'Client to be confirmed';
-const stageName = p => ({ quote: p.type === 'internal' ? 'Proposed' : 'Quote', active: 'Active', completed: 'Completed', lost: p.type === 'internal' ? 'Dropped' : 'Lost' }[p.stage]);
-const pillCls = p => ({ quote: 'bid', active: 'active', completed: 'completed', lost: 'lost' }[p.stage]);
+const stageName = p => ({ quote: (p.type === 'internal' ? 'Proposed · ' : 'Quote · ') + H.quote.label(p), active: 'Active', completed: 'Completed', lost: p.type === 'internal' ? 'Dropped' : 'Lost' }[p.stage]);
+const pillCls = p => p.stage === 'completed' ? 'completed' : 'stg ' + H.quote.cls(p);
 const HEALTH = { ok: ['ok', 'On track'], watch: ['watch', 'Watch'], risk: ['risk', 'At risk'] };
 const CATS = { prize: 'Prize pool', compute: 'Compute / LLM', travel: 'Events and travel', personnel: 'Other personnel', other: 'Other' };
 const KIND = { quote: 'Quote', original: 'Original budget', reforecast: 'Reforecast', correction: 'Original budget (corrected)' };
@@ -247,12 +247,11 @@ function viewProject(id) {
   const parent = p.follow_on_of && D().projects.find(x => x.id === p.follow_on_of), kids = D().projects.filter(x => x.follow_on_of === id);
   const coords = D().coords.filter(c => c.project_id === id).map(c => pname(c.person_id));
   // What can be done with the project sits apart from what it is: buttons by the title, and for an open quote a panel of its own for the decision.
-  let actions = '', decide = '';
-  if (p.stage === 'quote') { actions = `<button ${m ? '' : 'class="primary"'} data-act="p-edit" data-m="revise" data-v="${id}">${!m ? 'Revise hours and costs' : int ? 'Revise plan' : 'Revise quote'}</button>`;
-    if (m) decide = `<div class="panel" id="decide"><div class="hd"><h2>${int ? 'Decision' : 'When the client decides'}</h2><span class="note">${int ? 'Approving starts the project with the plan as it stands' : 'Winning turns the quote into a project, with the main scenario as its budget'}</span></div>
-      <div class="bd row" style="align-items:flex-end;gap:12px">${int ? '' : `<label class="f">Signed price<input id="signed-price" type="text" inputmode="decimal" data-money autocomplete="off" value="${H.mval(Math.round(price / 100) * 100)}"></label><label class="f" style="flex:1 1 260px;min-width:220px">Link to the signed contract (optional)<input id="sign-url" type="text" inputmode="url" autocomplete="off" placeholder="Paste the Drive or Dropbox link, or add it later" value="${esc(det.money.contract_url || '')}"></label><label class="f">Signed on${dateField('sign-on', '', usd(today()))}</label>`}
-        <button class="primary" data-act="p-stage" data-o="won" data-v="${id}">${int ? 'Approve and start' : 'Mark as won'}</button><button data-act="p-stage" data-o="lost" data-v="${id}">${int ? 'Drop' : 'Mark as lost'}</button></div></div>`; }
-  if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}`;
+  const clean = !det.ph.some(x => x.source === 'log') && !det.hours.length && !det.actual.length && !det.pc.length && !list.some(x => x.status !== 'planned') && !(H.deliv && H.deliv.forProject(id).length); // nothing recorded yet, so it can still go back to a quote
+  let actions = '';
+  if (p.stage === 'quote') actions = `${H.quote.projectActions(p)}<button ${m ? '' : 'class="primary"'} data-act="p-edit" data-m="revise" data-v="${id}">${!m ? 'Revise hours and costs' : int ? 'Revise plan' : 'Revise quote'}</button>`;
+  if (p.stage === 'active') actions = `<button class="primary" data-act="p-edit" data-m="reforecast" data-v="${id}">Reforecast</button>${m ? `<button data-act="p-edit" data-m="correct" data-v="${id}">Correct original budget</button><button data-act="p-stage" data-o="completed" data-v="${id}">Mark as completed</button>` : ''}${H.quote.reopenButton(p, clean)}`;
+  if (p.stage === 'lost') actions = H.quote.reopenButton(p);
   const prog = gname(p.programme_id), ed = hdEdit === id && H.seesAll(), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const details = `<div class="panel" id="p-details"><div class="hd"><h2>Details</h2>${H.seesAll() ? `<button class="sm" data-act="p-hd" data-v="${ed ? '' : id}">${ed ? 'Done' : 'Edit'}</button>` : ''}</div>
     <div class="bd stack" style="gap:14px"><dl class="facts">
@@ -322,9 +321,10 @@ function viewProject(id) {
   <div class="row spread" style="align-items:flex-start"><div class="row"><h1>${esc(p.name)}</h1>${p.code ? `<button class="sm pid" data-act="p-copy" data-v="${esc(p.code)}" title="Copy a link to this project" aria-label="Project ${esc(p.code)}, copy a link to it">${esc(p.code)}</button>` : ''}<span class="pill ${pillCls(p)}">${stageName(p)}</span>${p.is_product ? '<span class="pill">Product</span>' : ''}${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : ''}</div>
     <div class="row">${actions}</div></div>
   ${p.description ? `<p style="margin:0;font-size:16px;line-height:1.45;max-width:70ch;color:var(--ink);border-left:3px solid var(--accent);padding-left:12px">${esc(p.description)}</p>` : ''}
+  ${H.quote.projectPanels(p)}
   ${details}
   ${tabs.length > 1 ? `<div class="row ptabs" role="tablist" aria-label="Sections of this project">${tabs.map(([k, l]) => `<button role="tab" data-act="p-tab" data-v="${k}" aria-selected="${k === tab}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>` : ''}
-  ${tab === 'overview' ? `${decide}<div class="stats">${stats}</div>${charts(p, s, m, int)}${contract}`
+  ${tab === 'overview' ? `<div class="stats">${stats}</div>${charts(p, s, m, int)}${contract}${H.quote.history(p)}`
   : tab === 'money' ? `${margin}${payments}`
   : tab === 'delivery' ? (delivery || '<div class="panel"><div class="bd"><p class="sub" style="margin:0">Nothing here yet. Deliverables, hours worked and recorded costs appear once the project has them.</p></div></div>')
   : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table class="tcl">
@@ -441,21 +441,9 @@ document.addEventListener('click', async e => {
   else if (a === 'p-kind') { kind = v; H.render(); }
   else if (a === 'p-open') H.go('project-' + v);
   else if (a === 'p-edit') { const p = D().projects.find(x => x.id === v); if (p && await H.pages.quotes._draft(p, t.dataset.m, t.dataset.scn)) H.go('quotes'); }
-  else if (a === 'p-stage') {
-    const p = D().projects.find(x => x.id === v), sp = $('#signed-price'), price = sp && H.num(sp.value) > 0 ? H.num(sp.value) : null;
-    let res;
-    if (o === 'won') { // signing: a client project needs the signing date; the contract link is optional, but if given it must be a web link
-      const int = p && p.type === 'internal', url = int ? null : ($('#sign-url').value || '').trim(), on = int ? null : parseUS($('#sign-on').value);
-      const stop = (id, msg) => { toast(msg); const el = $('#' + id); if (el) { if (el.classList) el.classList.add('bad'); el.focus(); } };
-      if (!int) {
-        if (url && !/^https?:\/\//i.test(url)) return stop('sign-url', 'The contract link must start with http:// or https://');
-        if (!on) return stop('sign-on', 'Enter the signing date as MM/DD/YYYY');
-        if (on > today()) return stop('sign-on', 'The signing date cannot be in the future');
-      }
-      res = await sb.rpc('sign_project', { p_project: v, p_signed_price: price, p_contract_url: url || null, p_signed_on: on });
-    } else res = await sb.rpc('set_stage', { p_project: v, p_action: o });
-    if (res.error) return fail('Could not change the stage', res.error);
-    toast({ won: 'Marked as won. Budget and price are now fixed', lost: 'Closed', completed: 'Marked as completed' }[o]); await refresh(v);
+  else if (a === 'p-stage') { // completing; winning, losing and reopening are in pipeline.js
+    const { error } = await sb.rpc('set_stage', { p_project: v, p_action: o }); if (error) return fail('Could not change the stage', error);
+    toast('Marked as completed'); await refresh(v);
   }
   else if (a === 'p-pay') {
     const x = pays.find(z => z.id === v); if (!x) return; const T = today();
