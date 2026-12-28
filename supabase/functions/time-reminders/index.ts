@@ -20,7 +20,7 @@ type Announce = { period_start: string; label: string; due_by: string };
 type Plan = { channel: string | null; test_email: string | null; announce: Announce | null;
   people: { person_id: string; name: string; email: string; items: Item[] }[] };
 
-const LINK = "<" + HUB_URL + "|Log my time in Meticulus>";
+const LINK = "<" + HUB_URL + "|Log my time>";
 
 // The channel post when a half-month opens for logging.
 const announcement = (a: Announce) =>
