@@ -1,5 +1,5 @@
 // What the database leaves out for a Project owner or a Project admin, for the tests and the preview: the same cut as private.summary and
-// private.without_cost in 20261228220000_owners_without_our_cost.sql. Fake data only; the real cut happens in the database.
+// private.without_cost in 20261228223229_owners_without_our_cost.sql. Fake data only; the real cut happens in the database.
 (function (g) {
   const drop = (o, ks) => Object.fromEntries(Object.entries(o).filter(([k]) => !ks.includes(k)));
   const OURS = ['staff_cost', 'overhead', 'oh_staff_pct', 'oh_other_pct', 'own'], MONEY = [...OURS, 'staff_price', 'indirect', 'indirect_pct', 'budget', 'suggested', 'margin', 'base', 'actual', 'forecast'];
