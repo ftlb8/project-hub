@@ -16,7 +16,7 @@ window.Hub = { sb: { from: () => chain([]), rpc: n => Promise.resolve({ data: n 
   TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => ({ id, name: 'Engineer' }), P: id => people.find(p => p.id === id), render() { rendered++; }, go() {}, reloadAll: async () => {}, seesAll: () => ['admin', 'padmin'].includes(me.access_level), db: { people },
   get me() { return me; }, pages: { quotes: {} }, data: { clients: [{ id: 'c1', name: 'Acme' }], projects, coords, programmes: [] } };
 let fails = 0; const check = (name, ok) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', name); };
-await import('../web/pipeline.js'); await import('../web/projects.js');
+await import('../web/vsrates.js'); await import('../web/pipeline.js'); await import('../web/projects.js');
 const Hub = window.Hub, pg = Hub.pages;
 const names = h => [...h.matchAll(/<tr class="click" data-act="p-open" data-v="(p\d+)"[^>]*><td class="name"><b>/g)].map(m => m[1]);
 const chips = h => [...h.matchAll(/<button data-act="p-filter" data-v="(\w+)" aria-pressed="(true|false)">([^<]+)</g)].map(m => [m[1], m[2], m[3]]);

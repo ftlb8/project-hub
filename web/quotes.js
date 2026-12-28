@@ -1,6 +1,7 @@
 // Quotes: the list of open quotes and the quote editor.
 // Totals come from the database (preview_budget), so rates never reach a browser that may not see them.
 const H = window.Hub, { sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK } = H;
+const { VS, VS_NOTE, vsRates, EST_NOTE } = H.vs;
 
 /* ---------- state ---------- */
 const q = { clients: [], programmes: [], projects: [], coords: [], cap: [], versions: [], vmoney: {}, scenarios: [], smoney: {} };
@@ -9,6 +10,7 @@ H.period = { pi: (...a) => pi(...a), pOf: (...a) => pOf(...a), endP: (...a) => e
 let draft = null, leave = null, cal = null, totals = null, timer = null, seq = 0, saving = false, stot = null; // stot: totals of every scenario of the quote that is open
 
 const seesMoney = () => H.me.access_level !== 'coord';
+const seesCost = () => H.seesCost(); // what the work costs us and the real margin; project admins and owners see how the price compares with client rates
 const ownerLevel = p => p.can_own ?? ['admin', 'padmin', 'owner'].includes(p.access_level); // other people's exact level is not sent to non-admins
 const mine = p => H.seesAll() || p.owner_id === H.me.id || q.coords.some(c => c.project_id === p.id && c.person_id === H.me.id)
   || !!(H.proj && H.proj.ov()[p.id]); // the database's own answer, which also covers the test user's projects
@@ -20,7 +22,8 @@ const capCls = t => t > 1 ? 'l3' : t > .8 ? 'l2' : t >= .3 ? 'l1' : 'l0';
 const CATS = [['prize', 'Prize pool'], ['compute', 'Compute / LLM'], ['travel', 'Events and travel'], ['personnel', 'Other personnel'], ['other', 'Other']];
 const IND = 'Indirect is what the quote charges the client for general indirect and overhead costs. It is added to the price.';
 const OHX = () => `Overhead is what those general costs are counted as on our side: ${pct(H.settings.overhead_staff_pct ?? .3)} of staff cost and ${pct(H.settings.overhead_other_pct ?? .1)} of pro forecaster and other costs. It reduces the margin, and the same rates are applied to actual costs.`;
-const ADJ = 'The pricing adjustment moves the price up or down for this client, decided case by case: for example lower for public-benefit work, higher for a large commercial client. It changes the price only, so it goes straight into the margin.';
+const ADJ = 'The pricing adjustment moves the price up or down for this client, decided case by case: for example lower for public-benefit work, higher for a large commercial client. It changes the price only';
+const CMAR = VS_NOTE + ' “Above” means we charge more than our client rates, and “below” means the client gets a lower price.';
 const BASE = 'Client rates already include a margin over staff cost, so a quote makes a profit even with both at zero, unless overhead runs high.';
 
 /* ---------- half-month periods ---------- */
@@ -121,14 +124,14 @@ const scnPanel = d => { // the comparison table at the top of the editor; its fi
 };
 // The rows of the comparison table: one column per id, figures from T(id), dates from dates(id). Also used by the project page.
 function scnRows(ids, T, dates, cur, int) {
-  const M = seesMoney(), n = (t, k) => +t[k] || 0, other = t => n(t, 'pro') + n(t, 'markup') + n(t, 'pass');
+  const M = seesMoney(), C = seesCost(), n = (t, k) => +t[k] || 0, other = t => n(t, 'pro') + n(t, 'markup') + n(t, 'pass');
   const row = (label, f, cls) => `<tr class="${cls || ''}"><td>${label}</td>${ids.map(id => { const t = T(id); return `<td class="n ${id === cur ? 'on' : ''}">${t ? f(t, id) : '…'}</td>`; }).join('')}</tr>`;
   return `<tr><td>Dates</td>${ids.map(id => { const [a, b] = dates(id); return `<td class="n ${id === cur ? 'on' : ''}">${a && b ? usd(a) + ' to ' + usd(b) : '–'}</td>`; }).join('')}</tr>`
     + row('Staff hours', t => hrs(n(t, 'hours')))
-    + (!M ? row('Pro forecasters', t => money(n(t, 'pro'))) + row('Other costs', t => money(n(t, 'markup') + n(t, 'pass')))
+    + (!M || (int && !C) ? row('Pro forecasters', t => money(n(t, 'pro'))) + row('Other costs', t => money(n(t, 'markup') + n(t, 'pass')))
       : int ? row('Staff time at cost', t => money(n(t, 'staff_price'))) + row('Pro forecasters and other costs', t => money(other(t))) + row('Total budget', t => `<b>${money(n(t, 'budget'))}</b>`, 'total')
-      : row('Our staff cost', t => money(n(t, 'staff_cost'))) + row('Pro forecasters and other costs', t => money(other(t))) + row('Total cost, with overhead', t => money(n(t, 'own')))
-        + row('Price', t => `<b>${money(n(t, 'price'))}</b>`, 'total') + row('Margin', t => { const pr = n(t, 'price'), mg = n(t, 'margin'); return `<span class="${mg < 0 ? 'neg' : pr && mg / pr >= .25 ? 'pos' : ''}">${pr ? pct(mg / pr) : '–'} · ${money(mg)}</span>`; }));
+      : row(C ? (H.estCost() ? 'Staff cost, estimated' : 'Our staff cost') : 'Staff time', t => money(n(t, C ? 'staff_cost' : 'staff_price'))) + row('Pro forecasters and other costs', t => money(other(t))) + row(C ? 'Total cost, with overhead' : 'Total budget, with indirect', t => money(n(t, C ? 'own' : 'budget')))
+        + row('Price', t => `<b>${money(n(t, 'price'))}</b>`, 'total') + row(C ? 'Margin' : VS, t => { const pr = n(t, 'price'), mg = n(t, 'margin'); if (!C) return pr ? vsRates(mg, pr, money) : '–'; return `<span class="${mg < 0 ? 'neg' : pr && mg / pr >= .25 ? 'pos' : ''}">${pr ? pct(mg / pr) : '–'} · ${money(mg)}</span>`; }));
 }
 const scDates = id => { const sc = (q.scenarios.find(x => x.id === id) || {}).scope || {}; return [sc.start_date, sc.end_date]; };
 function paintScn() {
@@ -198,7 +201,7 @@ function viewBuilder() {
   const d = draft, m = d.mode, M = seesMoney(), int = d.type === 'internal', per = periods(d), locked = m === 'reforecast' || m === 'correct', T = today();
   d._drawn = { start: d.start, end: d.end };
   const title = { new: int ? 'Plan an internal or misc. project' : 'Start a new quote', revise: 'Revise quote: ', reforecast: 'Reforecast: ', correct: 'Correct original budget: ' }[m] + (m === 'new' ? '' : esc(d.name));
-  const sub = { new: 'Add the people, their hours and the costs, then spread the hours by half-month at the bottom.' + (M ? ' The price and margin update as you type.' : ' The owner you name sets the price.'),
+  const sub = { new: 'Add the people, their hours and the costs, then spread the hours by half-month at the bottom.' + (M ? (seesCost() ? ' The price and margin update as you type.' : ' The price updates as you type.') : ' The owner you name sets the price.'),
     revise: 'The project is still a quote, so the quote and the price are open. Each save is kept as a version.',
     reforecast: 'The signed price and the original budget stay as they are. This saves a new version beside them, at today’s cost rates.',
     correct: 'Use this only when the original budget was wrong on the day the project was won. It replaces the baseline, at the cost rates of ' + dlabel(d.wonOn) + ', and keeps the old one in the history.' }[m];
@@ -272,10 +275,10 @@ function viewBuilder() {
   <div class="panel sum"><div class="hd"><h2>${!M ? 'Totals' : int ? 'Budget' : 'Price'}</h2></div><div class="bd stack" style="gap:14px">
     ${int || !M ? '' : `<div class="fields"><label class="f">Indirect %<input id="b-ind" type="number" step="1" data-k="indirect" value="${Math.round(d.indirect * 1000) / 10}"></label>
       <label class="f">Pricing adjustment %<input id="b-adj" type="number" step="5" data-k="adj" value="${Math.round(d.adj * 1000) / 10}" ${locked ? 'disabled' : ''}></label></div>
-      <details class="note"><summary style="cursor:pointer">What indirect, overhead and pricing adjustment are for</summary><p style="margin:8px 0 0"><b>Indirect.</b> ${IND}</p><p style="margin:8px 0 0"><b>Overhead.</b> ${OHX()}</p><p style="margin:8px 0 0"><b>Pricing adjustment.</b> ${ADJ}</p><p style="margin:8px 0 0">${BASE}</p></details>`}
+      <details class="note"><summary style="cursor:pointer">What indirect${seesCost() ? ', overhead' : ''} and pricing adjustment are for</summary><p style="margin:8px 0 0"><b>Indirect.</b> ${IND}</p>${seesCost() ? `<p style="margin:8px 0 0"><b>Overhead.</b> ${OHX()}</p>` : ''}<p style="margin:8px 0 0"><b>Pricing adjustment.</b> ${ADJ}${seesCost() ? ', so it goes straight into the margin.' : '.'}</p><p style="margin:8px 0 0">${seesCost() ? BASE : CMAR}</p></details>`}
     <dl class="kv" id="b-sum"></dl>
     ${int || !M ? '' : `<label class="f">${locked ? 'Signed price (fixed)' : 'Price to quote (leave empty to use suggested)'}<input id="b-target" type="text" inputmode="decimal" data-money autocomplete="off" data-k="target" value="${H.mval(locked ? d.contracted : d.target)}" ${locked ? 'disabled' : ''}></label>`}
-    <dl class="kv" id="b-mar"></dl>
+    <dl class="kv" id="b-mar"></dl>${H.estCost() ? `<p class="note" style="margin:0">${EST_NOTE}</p>` : M && !int && !seesCost() ? `<p class="note" style="margin:0">${VS_NOTE}</p>` : ''}
     ${m === 'correct' ? `<label class="f">Reason for the correction<input id="b-reason" data-k="reason" value="${esc(d.reason)}" placeholder="e.g. Travel cost was left out"></label>` : ''}
     <div class="row savebar"><button class="primary" data-act="save">${{ new: int ? 'Save as proposed' : 'Save as quote', revise: S ? 'Save scenario' : 'Save revised quote', reforecast: 'Save reforecast', correct: 'Save correction' }[m]}</button><button data-act="cancel">Cancel</button></div>
   </div></div>`;
@@ -308,15 +311,15 @@ async function preview() {
   totals = data; paint(); paintScn();
 }
 function paint() {
-  const t = totals, d = draft; if (!d || !$('#b-sum')) return; const M = seesMoney(), int = d.type === 'internal';
+  const t = totals, d = draft; if (!d || !$('#b-sum')) return; const M = seesMoney(), C = seesCost(), int = d.type === 'internal';
   if (!t) { $('#b-sum').innerHTML = '<dt class="mut">Working out the totals…</dt><dd></dd>'; return; }
   const n = k => +t[k] || 0;
-  $('#b-sum').innerHTML = !M ? `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd>${int ? '' : `<dt>Pass-through</dt><dd>${money(n('pass'))}</dd>`}`
+  $('#b-sum').innerHTML = !M || (int && !C) ? `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd>${int ? '' : `<dt>Pass-through</dt><dd>${money(n('pass'))}</dd>`}`
     : int ? `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Staff time at cost</dt><dd>${money(n('staff_price'))}</dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd><hr><dt>Total budget</dt><dd class="big">${money(n('budget'))}</dd>`
     : `<dt>Total staff hours</dt><dd><b>${hrs(n('hours'))}</b></dd><dt>Staff time</dt><dd>${money(n('staff_price'))}</dd><dt>Pro forecasters</dt><dd>${money(n('pro'))}</dd><dt>Other costs</dt><dd>${money(n('markup'))}</dd><dt>Indirect</dt><dd>${money(n('indirect'))}</dd><dt>Pass-through</dt><dd>${money(n('pass'))}</dd><hr><dt>Total budget</dt><dd><b>${money(n('budget'))}</b></dd><dt>Adjustment</dt><dd>${money(n('suggested') - n('budget'))}</dd><div class="kblock hi"><span>Suggested price</span><b>${money(n('suggested'))}</b></div>`;
   const price = n('price'), mg = n('margin');
-  $('#b-mar').innerHTML = !M ? '<dt>Price and margin</dt><dd>Set by the owner</dd>' : int ? `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>`
-    : `<dt>At a price of</dt><dd><b>${money(price)}</b></dd><dt>Margin</dt><dd class="${mg < 0 ? 'neg' : price && mg / price >= .25 ? 'pos' : ''}">${price ? pct(mg / price) : '–'} · ${money(mg)}</dd><dt>Our staff cost</dt><dd>${money(n('staff_cost'))}</dd><dt>Overhead on our costs</dt><dd>${money(n('overhead'))}</dd><dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>`;
+  $('#b-mar').innerHTML = !M ? '<dt>Price and margin</dt><dd>Set by the owner</dd>' : int ? (C && !H.estCost() ? `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>` : '')
+    : `<dt>At a price of</dt><dd><b>${money(price)}</b></dd>${C ? `<dt>Margin</dt><dd class="${mg < 0 ? 'neg' : price && mg / price >= .25 ? 'pos' : ''}">${price ? pct(mg / price) : '–'} · ${money(mg)}</dd>` : `<dt>${VS}</dt><dd>${price ? vsRates(mg, price, money) : '–'}</dd>`}${C ? `<dt>${H.estCost() ? 'Staff cost, estimated' : 'Our staff cost'}</dt><dd>${money(n('staff_cost'))}</dd><dt>Overhead on our costs</dt><dd>${money(n('overhead'))}</dd>${H.estCost() ? '' : `<dt>Cost rates as of</dt><dd>${dlabel(t.rates_as_of)}</dd>`}` : ''}`;
   const ps = $('#b-paysum'); if (ps && M) { const tt = sum(d.payments, x => (+x.service || 0) + (+x.pass || 0)), df = price - tt;
     ps.innerHTML = d.payments.length ? `Schedule adds up to <b>${money(tt)}</b> of a price of ${money(price)}. ${Math.abs(df) < 1 ? 'It matches.' : `<span class="neg">${money(Math.abs(df))} ${df > 0 ? 'still to schedule' : 'too much'}.</span>`}` : ''; }
 }

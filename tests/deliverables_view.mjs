@@ -44,7 +44,7 @@ window.Hub = { sb: { from: chain, rpc }, $: s => document.querySelector(s), esc:
   today: () => today, toast: m => toasts.push(m), fail(w, e) { fails.push(w + ': ' + (e && e.message)); window.Hub.toast(w + ': ' + (e && e.message)); }, render() { rendered++; }, reloadAll: async () => { for (const p of Object.values(window.Hub.pages)) if (p.load) await p.load(); }, go() {}, period, settings: {},
   data: { projects, coords, clients: [{ id: 'k1', name: 'Acme' }], programmes: [{ id: 'g1', name: 'Northwind Series', client_id: 'k1' }] }, pages: { time: {} }, db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), activeOn: () => true,
   isAdmin: () => me.access_level === 'admin', seesAll: () => ['admin', 'padmin'].includes(me.access_level), get me() { return me; } };
-await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/deliveries.js'); await import('../web/home.js');
+await import('../web/vsrates.js'); await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/deliveries.js'); await import('../web/home.js');
 const pg = window.Hub.pages, H = window.Hub;
 let fl = 0; const check = (name, ok) => { if (!ok) fl++; console.log(ok ? 'ok  ' : 'FAIL', name); };
 const count = (s, re) => (s.match(re) || []).length;

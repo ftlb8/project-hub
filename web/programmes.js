@@ -1,12 +1,14 @@
 // Programmes: projects that belong together, such as several runs under one client contract.
 // A programme has no budget of its own. Its projects carry the dates, budget, price and margin; this page only adds them up.
 const H = window.Hub, { sb, $, esc, money, pct, dlabel, toast, fail } = H;
+const { VS, VS_NOTE, vsRates } = H.vs;
 
 let adding = false;
 const M = () => H.me.access_level !== 'coord';
+const costOf = s => s.forecast ? +(H.seesCost() ? s.forecast.own : s.forecast.cost) || 0 : 0; // what it costs us; for an owner, the forecast at client rates
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
-const mcls = v => v < 0 ? 'neg' : '';
+const mcls = v => v < 0 && H.seesCost() ? 'neg' : ''; // below client rates is a pricing choice, not a loss, so whoever sees no cost sees no red
 const dash = '<span class="mut">–</span>';
 
 // Only projects the viewer can see come back from the overview, so hidden ones are never counted.
@@ -15,7 +17,7 @@ function rows() {
   return (H.data.programmes || []).map(g => {
     const ps = H.data.projects.filter(p => p.programme_id === g.id && ov[p.id]).map(p => ({ p, s: ov[p.id] })).sort((a, b) => (a.p.start_date || '').localeCompare(b.p.start_date || '') || a.p.name.localeCompare(b.p.name));
     const signed = ps.filter(r => r.p.stage === 'active' || r.p.stage === 'completed'); // quotes and lost projects are listed but kept out of the money totals
-    const price = sum(signed, r => +r.s.price || 0), cost = sum(signed, r => r.s.forecast ? +r.s.forecast.own || 0 : 0);
+    const price = sum(signed, r => +r.s.price || 0), cost = sum(signed, r => costOf(r.s));
     return { g, ps, act: ps.filter(r => r.p.stage === 'active').length, hours: sum(ps, r => +r.s.actual_hours || 0), price, cost, margin: price - cost };
   }).filter(r => H.seesAll() || r.ps.length);
 }
@@ -25,7 +27,7 @@ const clientOf = (g, ps) => {
   const ov = H.proj.ov(), open = H.seesAll() || cl.created_by === H.me.id || H.data.projects.some(p => p.type !== 'internal' && p.client_id === cl.id && ov[p.id]);
   return { cl, open };
 };
-const mrg = (v, price) => price ? `${money(v)} <span class="mut">· ${pct(v / price)}</span>` : money(v);
+const mrg = (v, price) => !H.seesCost() ? vsRates(v, price, money) : price ? `${money(v)} <span class="mut">· ${pct(v / price)}</span>` : money(v);
 
 /* ---------- programme page ---------- */
 function viewProgramme(id) {
@@ -42,11 +44,11 @@ function viewProgramme(id) {
     <div class="stat"><span>Projects</span><b>${r.ps.length}</b><small>${r.act} active</small></div>
     <div class="stat"><span>Hours logged</span><b>${hrs(r.hours)}</b><small>across the projects</small></div>
     ${m ? `<div class="stat"><span>Total price</span><b>${money(r.price)}</b><small>signed projects only</small></div>
-    <div class="stat ${r.price ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>Margin</span><b class="${mcls(r.margin)}">${r.price ? pct(r.margin / r.price) : '–'}</b><small>${r.price ? money(r.margin) + ', forecast' : 'no price yet'}</small></div>` : ''}</div>
-  <div class="panel"><div class="hd"><h2>Projects in this programme</h2></div><div class="scroll"><table class="${m ? 'tc5' : 'tc4'}"><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th class="n">Hours logged</th>${m ? '<th class="n">Price</th><th class="n">Cost</th><th class="n">Margin</th>' : ''}<th>Health</th></tr></thead>
-    <tbody>${r.ps.map(({ p, s }) => { const h = X.HEALTH[s.health], price = +s.price || 0, cost = s.forecast ? +s.forecast.own || 0 : 0, mg = price - cost;
+    <div class="stat ${r.price && H.seesCost() ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>${H.seesCost() ? 'Margin' : VS}</span><b class="${mcls(r.margin)}">${!r.price ? '–' : H.seesCost() ? pct(r.margin / r.price) : vsRates(r.margin, r.price)}</b><small>${r.price ? money(H.seesCost() ? r.margin : Math.abs(r.margin)) + ', forecast' : 'no price yet'}</small></div>` : ''}</div>
+  <div class="panel"><div class="hd"><h2>Projects in this programme</h2></div><div class="scroll"><table class="${m ? 'tc5' : 'tc4'}"><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th class="n">Hours logged</th>${m ? '<th class="n">Price</th><th class="n">' + (H.seesCost() ? 'Cost' : 'Budget at client rates') + '</th><th class="n">' + (H.seesCost() ? 'Margin' : VS) + '</th>' : ''}<th>Health</th></tr></thead>
+    <tbody>${r.ps.map(({ p, s }) => { const h = X.HEALTH[s.health], price = +s.price || 0, cost = costOf(s), mg = price - cost;
       return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><a class="lnk" href="#project-${p.id}">${esc(p.name)}</a></td><td><span class="pill ${X.pillCls(p)}">${X.stageName(p)}</span></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td class="n">${s.started ? hrs(s.actual_hours) : dash}</td>
-      ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td><td class="n">${money(cost)}</td><td class="n ${mcls(mg)}">${price ? mrg(mg, price) : dash}</td>` : ''}
+      ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td><td class="n">${s.internal && !H.seesCost() ? dash : money(cost)}</td><td class="n ${mcls(mg)}">${price ? mrg(mg, price) : dash}</td>` : ''}
       <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td></tr>`; }).join('') || `<tr><td colspan="${cols}" class="mut">No projects in this programme yet. Add one from its project page.</td></tr>`}
     ${r.ps.length ? `<tr class="total"><td>Total</td><td></td><td></td><td class="n">${hrs(r.hours)}</td>${m ? `<td class="n">${money(r.price)}</td><td class="n">${money(r.cost)}</td><td class="n ${mcls(r.margin)}">${r.price ? mrg(r.margin, r.price) : dash}</td>` : ''}<td></td></tr>` : ''}</tbody></table></div></div>
   ${H.seesAll() ? `<div class="panel"><div class="hd"><h2>Programme details</h2><span class="note">Changes save when you leave a field</span></div><div class="bd stack" style="gap:12px"><div class="fields pg-fields">

@@ -45,7 +45,7 @@
     last: {},
   };
   const base = tot; // totals of the quote in the editor
-  Object.assign(RPC, { projects_overview: () => [...first(), ...T.projects.filter(p => p.id !== QP && seen(p)).map(summary)], preview_budget: ({ payload }) => base(payload),
+  Object.assign(RPC, { projects_overview: () => [...first(), ...T.projects.filter(p => p.id !== QP && seen(p)).map(summary).map(cutS)], preview_budget: ({ payload }) => cutT(base(payload)),
     capacity_rows: () => T.projects.filter(p => (p.stage === 'quote' || p.stage === 'active') && seen(p)).flatMap(p => { const pp = per(p.start_date, p.end_date); return lines(p).flatMap(l => pp.map(s => ({ project_id: p.id, stage: p.stage, person_id: l.person_id, role_id: l.role_id, period_start: s, hours: l.hours / pp.length }))); }),
     save_budget: ({ payload: x }) => { const p = get(x.project_id); if (!p) return QP; if (p.start_date !== x.start_date || p.end_date !== x.end_date) p.dates_assumed = false; Object.assign(p, { name: x.name, start_date: x.start_date, end_date: x.end_date, description: x.description }); return p.id; } });
   const make = window.supabase.createClient;

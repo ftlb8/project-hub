@@ -9,6 +9,7 @@
 <div class="subnav"><div class="wrap" id="subnav"></div></div></div>
 <main class="wrap" id="app"><p class="sub">Loading…</p></main>
 <div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="owner_cut.js"></script>
 <script>
 const T = {
   roles: [['r1', 'Research Lead', true], ['r2', 'Senior Researcher', true], ['r3', 'Program Manager', true], ['r4', 'Engineer', true], ['r5', 'Legacy Analyst', false], ['r6', 'Director of Forecasting Research and Programs', true]].map(([id, name, active]) => ({ id, name, active })),
@@ -58,8 +59,8 @@ T.quote_scenarios = [{ id: 's1', project_id: QP, name: 'Smaller scope', scope: s
 T.quote_scenario_money = [{ scenario_id: 's1', money: { indirect_pct: '0.1', adjustment_pct: '0', target_price: '', payments: [] } }, { scenario_id: 's2', money: { indirect_pct: '0.1', adjustment_pct: '0.1', target_price: '', payments: [] } }];
 // Stand-ins for the database functions, with round made-up rates: every hour costs 80 and is charged at 170.
 const tot = pl => { const h = (pl.staff || []).reduce((a, l) => a + (+l.hours || 0), 0), pro = (pl.pro || []).reduce((a, x) => a + x.forecasters * x.hours_each * x.rate, 0), mk = (pl.costs || []).reduce((a, x) => a + (+x.amount || 0), 0),
-    sp = h * 170, sc = h * 80, ind = +(pl.indirect_pct || .1), budget = (sp + pro + mk) * (1 + ind), sug = budget * (1 + (+pl.adjustment_pct || 0)), price = +pl.target_price || sug, oh = sc * .3 + (pro + mk) * .1, own = sc + pro + mk + oh;
-  return { hours: h, pro, markup: mk, pass: 0, rates_as_of: '2026-12-04', staff_price: sp, staff_cost: sc, indirect: (sp + pro + mk) * ind, budget, suggested: sug, price, overhead: oh, own, margin: price - own }; };
+    int = pl.type === 'internal', sc = h * 80, sp = int ? sc : h * 170, ind = int ? 0 : +(pl.indirect_pct || .1), budget = (sp + pro + mk) * (1 + ind), sug = budget * (1 + (+pl.adjustment_pct || 0)), price = +pl.target_price || sug, oh = int ? 0 : sc * .3 + (pro + mk) * .1, own = sc + pro + mk + oh;
+  return { internal: int, hours: h, pro, markup: mk, pass: 0, rates_as_of: '2026-12-04', staff_price: sp, staff_cost: sc, indirect: (sp + pro + mk) * ind, budget, suggested: sug, price, overhead: oh, own, margin: price - own }; };
 const mainPl = () => ({ staff: T.staff_lines.filter(l => l.version_id === T.budget_versions.find(v => v.is_current).id), pro: T.pro_lines, costs: T.cost_lines, indirect_pct: T.project_money[0].indirect_pct, adjustment_pct: T.project_money[0].adjustment_pct, target_price: T.project_money[0].target_price });
 // Made-up logged time for Reports and Team time: half-months from Jun 2026, a few projects and categories, hours from a fixed pseudo-random sequence.
 T.people.push(...[['e', 'Ines Moreau', 'coord', 't1'], ['f', 'Kofi Mensah', 'time', 't2'], ['g', 'Lena Fischer', 'time', 't3']].map(([id, name, access_level, team_id]) => ({ id, name, access_level, team_id, email: id + '@example.org', kind: 'Employee', project_share: 0.8, weekly_hours: 40, start_date: '2025-01-01' })));
@@ -82,12 +83,26 @@ T.time_categories = [['k1', 'Administration', 'general'], ['k2', 'Hiring and onb
 // ?as=o signs in as another sample person, ?level=time gives that person another access level
 // (kept for the tab in sessionStorage, because the app drops the query string when it tidies the address)
 const QS = new URLSearchParams(location.search); if (QS.has('as')) { sessionStorage.setItem('pv-as', QS.get('as')); sessionStorage.setItem('pv-level', QS.get('level') || ''); }
+if (QS.has('as')) sessionStorage.setItem('pv-est', QS.get('est') || ''); // ?as=d&est=1: the project admin who sees an estimated cost and margin
+const AVG = !!sessionStorage.getItem('pv-est');
 const AS = sessionStorage.getItem('pv-as') || 'a', LV = sessionStorage.getItem('pv-level'); if (LV) T.people.find(p => p.id === AS).access_level = LV;
+// An owner's figures are cut as the database cuts them (owner_cut.js).
+const isOwner = () => T.people.find(p => p.id === AS).access_level.match(/owner|padmin/), cutT = t => AVG ? estimateTotals(t, .45) : isOwner() ? ownerTotals(t) : t, cutS = s => AVG ? estimateSummary(s, .45) : isOwner() ? ownerSummary(s) : s;
+// The summary of a project under way: hours planned, logged and still planned, pro forecaster and other costs as [budget, recorded], and the signed price.
+const running = (code, h, a, r, pro, mk, price) => { const p = T.projects.find(x => x.code === code), int = p.type === 'internal', c = (n, k) => { const sc = n * 80, sp = int ? sc : n * 170, x = k ? [Math.max(...pro), Math.max(...mk)] : [pro[1], mk[1]], ind = int ? 0 : (sp + x[0] + x[1]) * .1, oh = int ? 0 : sc * .3 + (x[0] + x[1]) * .1;
+    return { staff_cost: sc, staff_price: sp, indirect: ind, overhead: oh, own: sc + x[0] + x[1] + oh, cost: sp + x[0] + x[1] + ind }; };
+  const b = c(h, 1), act = c(a, 0), f = c(a + r, 1), over = f.own / b.own - 1, m = x => ({ ...x, margin: price - x.own }), line = (id, person_id, k) => ({ id, person_id, role_id: null, note: '', hours: h * k, manual: false, actual_hours: a * k, remaining_hours: r * k });
+  return { project_id: p.id, stage: 'active', internal: int, started: true, hours_assumed: false, current_version: 'w-' + code, baseline_version: 'w-' + code, reforecast: false, hours: h, actual_hours: a, remaining_hours: r,
+    pro: { budget: pro[0], actual: pro[1], forecast: Math.max(...pro) }, markup: { budget: mk[0], actual: mk[1], forecast: Math.max(...mk) }, pass: { budget: 0, actual: 0, forecast: 0 }, elapsed: .55, consumed: act.cost / b.cost, health: over > .08 ? 'risk' : over > .03 ? 'watch' : 'ok',
+    lines: [line('w1', 'o', .6), line('w2', 'b', .4)], versions: [{ id: 'w-' + code, kind: 'original', note: '', created_at: '2026-05-01T10:00:00Z', is_current: true, is_baseline: true, by: 'Sample Person', hours: h, budget: b.cost, price, margin: price - b.own }],
+    price, contracted: !int, suggested: b.cost, budget: b.cost, staff_price: b.staff_price, staff_cost: b.staff_cost, indirect: b.indirect, indirect_pct: int ? 0 : .1, own: b.own, overhead: b.overhead, oh_staff_pct: int ? 0 : .3, oh_other_pct: int ? 0 : .1, over,
+    base: { ...m(b), price, pro: pro[0], markup: mk[0], pass: 0 }, actual: act, forecast: m(f) }; };
 const RPC = {
-  people_list: () => T.people.filter(p => T.people.find(x => x.id === AS).access_level !== 'time' || p.id === AS).map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level), can_coordinate: !['none', 'time'].includes(p.access_level) })),
+  people_list: () => T.people.filter(p => T.people.find(x => x.id === AS).access_level !== 'time' || p.id === AS).map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level), can_coordinate: !['none', 'time'].includes(p.access_level), ...(AVG && p.id === AS ? { estimated_cost: true } : {}) })),
+  cost_share_now: () => .4706,
   time_projects: () => T.projects.filter(p => p.stage === 'active').map(p => ({ id: p.id, name: p.name, type: p.type, stage: p.stage, client: (T.clients.find(c => c.id === p.client_id) || {}).name || null })),
-  preview_budget: ({ payload }) => tot(payload),
-  scenario_totals: () => [{ id: null, totals: tot(mainPl()) }, ...T.quote_scenarios.map(x => ({ id: x.id, totals: tot({ ...x.scope, ...T.quote_scenario_money.find(m => m.scenario_id === x.id).money }) }))],
+  preview_budget: ({ payload }) => cutT(tot(payload)),
+  scenario_totals: () => [{ id: null, totals: cutT(tot(mainPl())) }, ...T.quote_scenarios.map(x => ({ id: x.id, totals: cutT(tot({ ...x.scope, ...T.quote_scenario_money.find(m => m.scenario_id === x.id).money })) }))],
   scenario_save: ({ p_project, p_id, p_name, p_payload: pl }) => { const sc = { start_date: pl.start_date, end_date: pl.end_date, description: pl.description, staff: pl.staff, pro: pl.pro, costs: pl.costs }, mo = { indirect_pct: pl.indirect_pct, adjustment_pct: pl.adjustment_pct, target_price: pl.target_price, payments: pl.payments };
     if (p_id) { Object.assign(T.quote_scenarios.find(x => x.id === p_id), { name: p_name, scope: sc }); T.quote_scenario_money.find(m => m.scenario_id === p_id).money = mo; return p_id; }
     const id = 's' + Date.now(); T.quote_scenarios.push({ id, project_id: p_project, name: p_name, scope: sc, created_at: new Date().toISOString() }); T.quote_scenario_money.push({ scenario_id: id, money: mo }); return id; },
@@ -107,7 +122,8 @@ const RPC = {
       lines: T.staff_lines.map(l => ({ id: l.id, person_id: l.person_id, role_id: l.role_id, note: l.note, hours: l.hours, manual: false, actual_hours: 0, remaining_hours: l.hours })),
       versions: [{ id: 'v1', kind: 'quote', note: '', created_at: '2026-12-01T10:00:00Z', is_current: true, is_baseline: false, by: 'Sample Person', hours: t.hours, budget: t.budget, price: t.price, margin: t.margin }],
       price: t.price, contracted: false, suggested: t.suggested, budget: t.budget, staff_price: t.staff_price, staff_cost: t.staff_cost, indirect: t.indirect, indirect_pct: .1, own: t.own, overhead: t.overhead, oh_staff_pct: .3, oh_other_pct: .1, over: 0,
-      base: { price: t.price, staff_cost: t.staff_cost, pro: t.pro, markup: t.markup, pass: 0, indirect: t.indirect, overhead: t.overhead, own: t.own, margin: t.margin }, actual: { staff_cost: 0, staff_price: 0, indirect: 0, overhead: 0, own: 0, cost: 0 }, forecast: { staff_cost: t.staff_cost, indirect: t.indirect, overhead: t.overhead, own: t.own, margin: t.margin } }]; },
+      base: { price: t.price, staff_cost: t.staff_cost, pro: t.pro, markup: t.markup, pass: 0, indirect: t.indirect, overhead: t.overhead, own: t.own, margin: t.margin }, actual: { staff_cost: 0, staff_price: 0, indirect: 0, overhead: 0, own: 0, cost: 0 }, forecast: { staff_cost: t.staff_cost, indirect: t.indirect, overhead: t.overhead, own: t.own, margin: t.margin } },
+      running('P-010', 400, 210, 230, [6000, 3500], [4000, 2500], 98000), running('P-015', 300, 150, 140, [0, 0], [5000, 3000], 0)].map(cutS); },
 };
 window.CONFIG = { url: 'x', key: 'x' };
 window.supabase = { createClient: () => ({ from: chain, rpc: (n, args) => { const p = Promise.resolve({ data: RPC[n] ? RPC[n](args || {}) : [], error: null });
