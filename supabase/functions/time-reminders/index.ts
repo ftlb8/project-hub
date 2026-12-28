@@ -28,10 +28,10 @@ const announcement = (a: Announce) =>
 
 // The weekly message to one person, only about late half-months.
 function message(name: string, late: Item[]) {
-  const hi = "Hi " + name.split(" ")[0] + " :wave: Friendly reminder: ";
+  const hi = "Hi " + name.split(" ")[0] + " :wave: ";
   const body = late.length === 1
-    ? hi + "your time log for *" + late[0].label + "* hasn't been filled in yet (it was due " + late[0].due_by + "). Could you add it when you get a chance? Thanks!"
-    : hi + "a few of your time logs haven't been filled in yet:\n" + late.map((i) => "• *" + i.label + "* (due " + i.due_by + ")").join("\n") + "\nCould you catch up when you get a chance? Thanks!";
+    ? hi + "Your time log for *" + late[0].label + "* is overdue. It was due " + late[0].due_by + ". Please log it today so our project numbers stay up to date. Thank you!"
+    : hi + "These time logs are overdue:\n" + late.map((i) => "• *" + i.label + "* (due " + i.due_by + ")").join("\n") + "\nPlease catch up today so our project numbers stay up to date. Thank you!";
   return body + "\n" + LINK;
 }
 
