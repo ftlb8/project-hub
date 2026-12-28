@@ -1,6 +1,6 @@
-// Sends the time-log reminders as Slack direct messages.
-// The database decides who is due one (public.reminders_due); this only looks people up in Slack by email, sends, and records what was sent.
-// Called every Monday by the database schedule, which proves itself with a secret kept in the database vault.
+// Sends the time-log reminders in Slack: a channel post when a half-month opens, and direct messages about late logs.
+// The database decides what is due (public.reminders_plan): a channel post when a half-month opens, and on Tuesdays a message to each person with a late log; this only looks people up in Slack by email, sends, and records what was sent.
+// Called on weekdays by the database schedule, which proves itself with a secret kept in the database vault.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const HUB_URL = Deno.env.get("HUB_URL") ?? "https://meticulus.app/#time";
@@ -15,17 +15,20 @@ async function slack(method: string, token: string, params: Record<string, strin
   return await r.json();
 }
 
-type Item = { kind: "open" | "late" | "soon"; period_start: string; label: string; opens: string; due_by: string };
-// One message a week, on Monday. Late first, then the half-month that opened last week, then the one opening this week.
-function message(name: string, items: Item[]) {
-  const first = name.split(" ")[0], of = (k: string) => items.filter((i) => i.kind === k);
-  const late = of("late"), open = of("open"), soon = of("soon");
-  const lines = ["Hi " + first + ","];
+type Item = { kind: "late"; period_start: string; label: string; due_by: string };
+type Announce = { period_start: string; label: string; due_by: string };
+type Plan = { channel: string | null; test_email: string | null; announce: Announce | null;
+  people: { person_id: string; name: string; email: string; items: Item[] }[] };
+
+// The channel post when a half-month opens for logging.
+const announcement = (a: Announce) =>
+  "Time logging is open for *" + a.label + "*. Please log your time by " + a.due_by + ".\n<" + HUB_URL + "|Open My time in Meticulus>";
+
+// The weekly message to one person, only about late half-months.
+function message(name: string, late: Item[]) {
+  const lines = ["Hi " + name.split(" ")[0] + ","];
   if (late.length === 1) lines.push("Your time log for *" + late[0].label + "* is late. It was due " + late[0].due_by + ".");
-  if (late.length > 1) lines.push("Your time logs for these half-months are late:\n" + late.map((i) => "• *" + i.label + "* (was due " + i.due_by + ")").join("\n"));
-  for (const i of open.concat(soon)) lines.push("Your time log for *" + i.label + "* " +
-    (i.opens === "today" ? "opens today" : i.kind === "open" ? "has been open since " + i.opens : "opens on " + i.opens) +
-    ". Please log it by " + i.due_by + ".");
+  else lines.push("Your time logs for these half-months are late:\n" + late.map((i) => "• *" + i.label + "* (was due " + i.due_by + ")").join("\n"));
   lines.push("<" + HUB_URL + "|Open My time in Meticulus>");
   return lines.join("\n");
 }
@@ -53,16 +56,31 @@ Deno.serve(async (req) => {
     await db.rpc("reminder_test_done", { p_ok: !note, p_note: note });
     return json({ test: true, ok: !note, problem: note || undefined });
   }
-  const due = await db.rpc("reminders_due");
-  if (due.error) return json({ error: due.error.message }, 500);
-  const people = (due.data ?? []) as { person_id: string; name: string; email: string; items: Item[] }[];
-  if (!people.length) return json({ sent: 0, people: 0 });
+  const plan = await db.rpc("reminders_plan");
+  if (plan.error) return json({ error: plan.error.message }, 500);
+  const { channel, test_email, announce, people } = plan.data as Plan;
+  if (!announce && !people.length) return json({ sent: 0, people: 0 });
   if (!token) {
-    await db.rpc("reminders_done", { p_sent: [], p_problems: [{ problem: "The Slack token is not set, so nothing was sent", people: people.length }] });
+    await db.rpc("reminders_done", { p_sent: [], p_problems: [{ problem: "The Slack token is not set, so nothing was sent" }] });
     return json({ sent: 0, people: people.length, problem: "no Slack token" });
   }
 
   const sent: unknown[] = [], problems: unknown[] = [];
+  if (announce) {
+    // During a trial the channel post goes to the trial person only, marked as a preview.
+    let target = channel ?? "", text = announcement(announce);
+    if (test_email) {
+      const u = await slack("users.lookupByEmail", token, { email: test_email });
+      target = u.ok ? u.user.id : "";
+      text = "_Preview of the channel post:_\n" + text;
+    }
+    if (!target) problems.push({ name: "Channel post", problem: test_email ? "Trial person not found in Slack" : "No channel set" });
+    else {
+      const m = await slack("chat.postMessage", token, { channel: target, text, unfurl_links: "false" });
+      if (m.ok) await db.rpc("announcement_done", { p_period: announce.period_start, p_trial: !!test_email });
+      else problems.push({ name: "Channel post", problem: "Slack refused the message (" + m.error + ")" });
+    }
+  }
   for (const p of people) {
     try {
       const u = await slack("users.lookupByEmail", token, { email: p.email });
@@ -75,5 +93,5 @@ Deno.serve(async (req) => {
     }
   }
   const done = await db.rpc("reminders_done", { p_sent: sent, p_problems: problems });
-  return json({ sent: sent.length, people: people.length, problems: problems.length, recorded: !done.error });
+  return json({ announced: !!announce, sent: sent.length, people: people.length, problems: problems.length, recorded: !done.error });
 });

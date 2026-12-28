@@ -17,14 +17,14 @@ async function load() {
 }
 /* ---------- Slack reminders: off until an admin turns them on, with a one-person trial first ---------- */
 function remindersPanel() {
-  const on = !!H.settings.time_reminders_on, test = typeof H.settings.time_reminders_test_email === 'string' ? H.settings.time_reminders_test_email : '';
+  const on = !!H.settings.time_reminders_on, chan = typeof H.settings.time_reminders_channel === 'string' ? H.settings.time_reminders_channel : '', test = typeof H.settings.time_reminders_test_email === 'string' ? H.settings.time_reminders_test_email : '';
   const probs = lastRun && Array.isArray(lastRun.problems) ? lastRun.problems : [];
   const state = test ? 'Trial: only ' + esc(test) + ' gets reminders' : on ? 'On for everyone' : 'Off';
   return `<div class="panel"><div class="hd"><h2>Slack reminders</h2><span class="note keep">${state}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
     <label class="f">Reminders<select data-rem="time_reminders_on"><option value="false" ${on ? '' : 'selected'}>Off</option><option value="true" ${on ? 'selected' : ''}>On for everyone</option></select></label>
     <label class="f wide">Try on one person first (their email)<input type="email" data-rem="time_reminders_test_email" value="${esc(test)}" placeholder="name@metaculus.com"></label>
-</div>
-    <p class="note" style="margin:0">Direct messages from the Meticulus app in Slack, at most one a week, on Monday at 15:00 UTC. Each message lists the half-months the person has not logged: any that are late, one that opened for logging since last Monday, and one that opens this week (on the 1st or the 16th). A person who is up to date only hears about the half-month opening that week. While a trial email is filled in, only that person gets messages, whatever the switch says. Clear it to use the switch.</p>
+    <label class="f">Channel ID for the "logging is open" post<input data-rem="time_reminders_channel" value="${esc(chan)}" placeholder="C0123456789"></label></div>
+    <p class="note" style="margin:0">When a half-month opens for logging (the 1st and the 16th, or the next weekday), the Meticulus app posts in the channel above that logging is open and when it is due. Add the app to that channel in Slack first. On Tuesdays at 15:00 UTC, each person with a late half-month (past its due date, not logged) gets one direct message listing them. People who are up to date get no direct message. While a trial email is filled in, only that person gets messages, and the channel post goes to them as a preview instead of the channel, whatever the switch says. Clear it to use the switch.</p>
     <div class="row"><button data-act="rem-test">Send me a test message</button><span class="note">Sends one Slack message to you only, to check the connection</span></div>
     <p class="note" style="margin:0">${lastRun ? 'Last run or test: ' + new Date(lastRun.ran_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ', ' + (+lastRun.sent) + ' sent' + (probs.length ? '. Problems: ' + probs.map(x => esc((x.name ? x.name + ': ' : '') + (x.problem || ''))).join('; ') : '') : 'Nothing has been sent yet.'}</p></div></div>`;
 }
@@ -62,8 +62,8 @@ H.pages.settings = { load, view };
 document.addEventListener('change', async e => {
   const t = e.target, rk = t.dataset.rem;
   if (rk) {
-    const v = rk === 'time_reminders_on' ? t.value === 'true' : rk === 'time_reminders_test_email' ? t.value.trim().toLowerCase() : t.value;
-    if (rk === 'time_reminders_on' && v && !H.settings.time_reminders_test_email && !confirm('Turn reminders on for everyone? From next Monday, each person gets a weekly Slack message about the half-months they need to log.')) { H.render(); return; }
+    const v = rk === 'time_reminders_on' ? t.value === 'true' : rk === 'time_reminders_test_email' ? t.value.trim().toLowerCase() : t.value.trim();
+    if (rk === 'time_reminders_on' && v && !H.settings.time_reminders_test_email && !confirm('Turn reminders on for everyone? The channel gets a post when each half-month opens, and on Tuesdays each person with a late log gets a Slack message.')) { H.render(); return; }
     const { error } = await sb.from('settings').upsert({ key: rk, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
     toast('Saved'); await H.reloadAll(); H.render(); return;
   }
