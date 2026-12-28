@@ -29,7 +29,7 @@ function viewList() {
   <tbody>${list.map(r => `<tr class="click" data-act="c-open" data-v="${r.cl.id}" tabindex="0"><td class="name"><b>${esc(r.cl.name)}</b><small>${esc((details[r.cl.id] || {}).contact || 'No contact yet')}</small></td><td>${esc(r.cl.type)}</td>
     <td class="n">${r.quotes.length ? r.quotes.length + (m ? ' · ' + money(sum(r.quotes, x => +x.s.price || 0)) : '') : dash}</td><td class="n">${r.act.length ? r.act.length + (m ? ' · ' + money(sum(r.act, x => +x.s.price || 0)) : '') : dash}</td><td class="n">${r.done.length || dash}</td>
     ${m ? `<td class="n">${r.contracted ? money(r.contracted) : dash}</td><td class="n">${r.contracted ? money(r.inv) : dash}</td><td class="n">${r.contracted ? money(r.paid) : dash}</td><td class="n ${mcls(r.margin)}">${r.contracted ? pct(r.margin / r.contracted) : dash}</td>` : ''}</tr>`).join('') || `<tr><td colspan="9" class="mut">No clients yet. A client is added when you save a quote for a new one, or with Add client.</td></tr>`}</tbody></table></div></div>
-  ${m ? '<p class="note">Contracted, invoiced, paid and margin cover signed projects only (active and completed).</p>' : ''}`;
+  ${m ? '<p class="note">Contracted, invoiced, paid and margin cover signed projects only (active and completed).' + (H.seesAll() ? '' : ' The margin is worked out at client rates.') + '</p>' : ''}`;
 }
 function viewClient(id) {
   const r = rows().find(x => x.cl.id === id);
@@ -43,7 +43,7 @@ function viewClient(id) {
     <div class="stat"><span>Contracted to date</span><b>${money(r.contracted)}</b><small>active and completed</small></div>
     <div class="stat"><span>Invoiced</span><b>${money(r.inv)}</b><small>${money(r.contracted - r.inv)} still to invoice</small></div>
     <div class="stat"><span>Paid</span><b>${money(r.paid)}</b><small>${money(r.inv - r.paid)} awaiting payment</small></div>
-    <div class="stat ${r.contracted ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>Margin</span><b class="${mcls(r.margin)}">${r.contracted ? pct(r.margin / r.contracted) : '–'}</b><small>forecast and final, signed work</small></div></div>` : ''}
+    <div class="stat ${r.contracted ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>Margin</span><b class="${mcls(r.margin)}">${r.contracted ? pct(r.margin / r.contracted) : '–'}</b><small>${H.seesAll() ? 'forecast and final, signed work' : 'at client rates, signed work'}</small></div></div>` : ''}
   <div class="panel"><div class="hd"><h2>Projects</h2></div><div class="scroll"><table><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th>Owner</th>${m ? '<th class="n">Price</th><th class="n">Margin</th><th class="n">Invoiced</th><th class="n">Paid</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${list.map(({ p, s, y }) => { const h = X.HEALTH[s.health], price = +s.price || 0, parent = p.follow_on_of && H.data.projects.find(x => x.id === p.follow_on_of);
       return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><b>${esc(p.name)}</b><small>${parent ? 'Follow-on of ' + esc(parent.name) : esc(p.description)}</small></td>

@@ -1,4 +1,5 @@
 // Programme screens against fake data: totals, who sees money, who can edit, hidden projects, and the saves. No network, no database.
+import './owner_cut.js';
 const els = {}; const mk = () => ({ innerHTML: '', textContent: '', hidden: false, value: '', dataset: {}, style: {}, focus() {} });
 const listeners = { click: [], change: [], keydown: [] };
 globalThis.document = { getElementById: s => els['#' + s] || (els['#' + s] = mk()), querySelector: s => els[s] || (els[s] = mk()), addEventListener: (k, f) => (listeners[k] = listeners[k] || []).push(f) };
@@ -15,7 +16,7 @@ const mkp = (id, name, stage, programme_id, start, price, own, hours) => ({ p: {
 const defs = [mkp('pb', 'Run 2', 'completed', 'g1', '2026-01-01', 20000, 12000, 100), mkp('pa', 'Run 1', 'active', 'g1', '2026-10-01', 40000, 15000, 60), mkp('pc', 'Run 3', 'active', 'g1', '2026-11-01', 10000, 4000, 30), mkp('pd', 'Other run', 'active', 'g2', '2026-09-01', 5000, 1000, 5), mkp('pe', 'Loose', 'quote', null, '2026-12-01', 3000, 1000, 0)];
 const projects = defs.map(d => d.p), hidden = ['pc', 'pd'];
 const visible = () => defs.filter(d => me.access_level !== 'coord' || !hidden.includes(d.p.id));
-const overview = () => visible().map(d => ({ project_id: d.p.id, ...base(d.p.stage, false), actual_hours: d.hours, ...(me.access_level === 'coord' ? {} : moneyPart(d.price, d.own)) }));
+const overview = () => visible().map(d => (me.access_level === 'owner' ? ownerSummary : x => x)({ project_id: d.p.id, ...base(d.p.stage, false), actual_hours: d.hours, ...(me.access_level === 'coord' ? {} : moneyPart(d.price, d.own)) }));
 const programmes = [{ id: 'g1', name: 'Butler', description: 'Three runs under one contract.', client_id: 'c1', contract_url: 'https://example.com/c', created_by: 'a' }, { id: 'g2', name: 'Solo', description: '', client_id: null, contract_url: null, created_by: 'a' }, { id: 'g3', name: 'Empty', description: '', client_id: null, contract_url: null, created_by: 'a' }];
 const chain = (t, data) => { let mine = null; const o = { select: () => o, order: () => o, eq: (c, v) => { if (mine) mine.eq = [c, v]; return o; }, maybeSingle: () => o, single: () => o,
   update: v => { writes.push(mine = { op: 'update', t, v }); return o; }, insert: v => { writes.push(mine = { op: 'insert', t, v }); return o; }, upsert: v => { writes.push(mine = { op: 'upsert', t, v }); return o; },
@@ -50,9 +51,15 @@ for (const who of people) {
     ok(/<span>Projects<\/span><b>3<\/b><small>2 active/.test(html), tag + 'projects 3, 2 active');
     ok(/<span>Hours logged<\/span><b>190 h/.test(html), tag + 'hours 190');
     ok(/<span>Total price<\/span><b>\$70000/.test(html), tag + 'total price 70000');
+    if (lvl === 'owner') { // each run costs 4,200 at client rates in this data: 2,000 of costs, 10% indirect, 2,000 pass-through
+      ok(/<b class="">82%<\/b><small>\$57400, forecast at client rates/.test(html), tag + 'margin at client rates, got ' + (html.match(/<span>Margin<\/span>.{0,80}/) || [''])[0]);
+      ok(/<tr class="total"><td>Total<\/td>.*190 h.*\$70000.*\$12600.*\$57400/.test(html), tag + 'total row');
+      ok(!/\$(31000|39000|15000|25000)\b|>Cost</.test(html), tag + 'our cost leaked');
+    } else {
     ok(/<span>Margin<\/span><b class="">56%<\/b><small>\$39000/.test(html), tag + 'margin 56% / 39000, got ' + (html.match(/<span>Margin<\/span>.{0,80}/) || [''])[0]);
     ok(/<tr class="total"><td>Total<\/td>.*190 h.*\$70000.*\$31000.*\$39000/.test(html), tag + 'total row');
     ok(/Run 1<\/a><\/td>[\s\S]*?\$40000[\s\S]*?\$15000[\s\S]*?\$25000/.test(html), tag + 'row price, cost and margin');
+    }
   }
   ok(/Programme details/.test(html) === admin, tag + 'details panel only for admins and project admins');
   ok(/id="g-name"/.test(html) === admin && /id="g-desc"/.test(html) === admin && /id="g-client"/.test(html) === admin && /id="g-url"/.test(html) === admin, tag + 'all four edit fields');

@@ -26,6 +26,7 @@ function payForm(id, price) {
 let payEdit = null, ctEdit = null, pcEdit = null, ptab = 'overview', ptabId = null, hdEdit = null, ov = {}, pays = [], det = { id: null }, filter = 'all', kind = 'all', busy = false; // filter: stage or Mine; kind: all, client, internal or product
 const D = () => H.data;
 const M = () => H.me.access_level !== 'coord';
+const C = () => H.seesAll(); // sees what the work costs us and the real margin. Owners get the margin at client rates instead: price minus budget
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
 const mcls = v => v < 0 ? 'neg' : '';
@@ -137,7 +138,7 @@ function viewList() {
   ${m ? `<div class="stats">
     <div class="stat"><span>Signed, in delivery</span><b>${money(signed)}</b><small>${act.length} active client project${act.length === 1 ? '' : 's'}</small></div>
     <div class="stat"><span>Open quotes</span><b>${money(sum(quotes, r => +r.s.price || 0))}</b><small>${quotes.length} awaiting a decision</small></div>
-    <div class="stat ${signed ? mtone(fm, bm) : ''}"><span>Margin, forecast</span><b>${signed ? pct(fm / signed) : '–'}</b><small>${signed ? 'budgeted ' + pct(bm / signed) : 'no active projects'}</small></div>
+    <div class="stat ${signed ? mtone(fm, bm) : ''}"><span>Margin${C() ? ', forecast' : ' at client rates'}</span><b>${signed ? pct(fm / signed) : '–'}</b><small>${signed ? (C() ? '' : 'forecast, ') + 'budgeted ' + pct(bm / signed) : 'no active projects'}</small></div>
     <div class="stat"><span>Invoiced, not yet paid</span><b>${money(owed)}</b><small>across signed projects</small></div>
     <div class="stat ${att ? 'act' : 'good'}"><span>Need attention</span><b>${att}</b><small>forecast cost above budget</small></div></div>`
   : `<div class="stats"><div class="stat"><span>Active projects</span><b>${rows.filter(r => r.p.stage === 'active').length}</b><small>that you coordinate</small></div><div class="stat"><span>Open quotes</span><b>${rows.filter(r => r.p.stage === 'quote').length}</b><small>awaiting a decision</small></div><div class="stat ${att ? 'act' : 'good'}"><span>Need attention</span><b>${att}</b><small>forecast above budget</small></div></div>`}
@@ -150,7 +151,7 @@ function viewList() {
       ${m ? `<td class="n ${mcls(mg)}">${s.internal || !price ? dash : pct(mg / price) + (s.started && p.stage === 'active' ? `<small>budget ${pct(bmg / price)}</small>` : '')}</td>
       <td class="n">${s.started && !s.internal && price ? pct(y.inv / price) : dash}</td>` : ''}
       <td>${h ? `<span class="pill ${h[0]}">${h[1]}</span>` : dash}</td>${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : '<small>estimate</small>')}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${cols}" class="mut">${kind === 'all' && filter === 'all' ? 'No projects here yet. Start with a quote.' : 'No projects match these filters.'}</td></tr>`}</tbody></table></div></div>
-  <p class="note">The bar shows budget spent and the dark tick shows how much of the schedule has passed.${m ? ' Margins on quotes are budgeted, on active projects they are the forecast at completion, and on completed projects they are final.' : ''}</p>
+  <p class="note">The bar shows budget spent and the dark tick shows how much of the schedule has passed.${m ? ' Margins on quotes are budgeted, on active projects they are the forecast at completion, and on completed projects they are final.' + (C() ? '' : ' They compare the price with the budget at client rates. Internal projects are measured in hours.') : ''}</p>
   ${H.programmes ? H.programmes.panel() : ''}
   ${m ? `<div class="panel"><div class="hd"><h2>Invoices to raise and payments to collect</h2><span class="note">Signed projects, earliest first</span></div><div class="scroll"><table>
     <thead><tr><th>Expected invoice date</th><th>Project</th><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Status</th></tr></thead>
@@ -198,8 +199,8 @@ function charts(p, s, m, int) {
   }
   let split = '';
   if (m && !int && +s.price > 0) {
-    const f = s.started ? s.forecast : s.base, price = +s.price, staff = +f.staff_cost || 0, oh = +f.overhead || 0, other = Math.max(0, (+f.own || 0) - staff - oh), mg = +f.margin || 0, whole = Math.max(price, staff + other + oh);
-    const seg = [['Our staff cost', staff, 's1'], ['Pro forecasters and other costs', other, 's2'], ['Overhead on our costs', oh, 's3'], [mg >= 0 ? 'Margin' : 'Over the price', Math.abs(mg), mg >= 0 ? 'mg' : 'neg']].filter(x => x[1] > 0);
+    const f = s.started ? s.forecast : s.base, price = +s.price, c = C(), staff = +(c ? f.staff_cost : f.staff_price) || 0, oh = +(c ? f.overhead : f.indirect) || 0, other = Math.max(0, (+(c ? f.own : f.cost) || 0) - staff - oh), mg = +f.margin || 0, whole = Math.max(price, staff + other + oh);
+    const seg = [[c ? 'Our staff cost' : 'Staff time at client rates', staff, 's1'], ['Pro forecasters and other costs', other, 's2'], [c ? 'Overhead on our costs' : 'Indirect', oh, 's3'], [mg >= 0 ? (c ? 'Margin' : 'Margin at client rates') : 'Over the price', Math.abs(mg), mg >= 0 ? 'mg' : 'neg']].filter(x => x[1] > 0);
     split = `<div class="panel chart"><div class="hd"><h2>Where the price goes</h2><span class="note">${s.started ? (p.stage === 'completed' ? 'Final figures' : 'Forecast at completion') : 'As budgeted'} · price ${money(price)}</span></div>
       <div class="bd stack" style="gap:14px"><div class="sbar" role="img" aria-label="Split of the price into costs and margin">${seg.map(([l, v, c]) => `<i class="${c}" style="flex:${v / whole}" title="${l}: ${money(v)}, ${pct(v / price)} of the price"></i>`).join('')}</div>
       <table class="sleg"><tbody>${seg.map(([l, v, c]) => `<tr><td><i class="${c}"></i>${l}</td><td class="n">${money(v)}</td><td class="n">${pct(v / price)}</td></tr>`).join('')}</tbody></table></div></div>`;
@@ -242,7 +243,7 @@ function viewProject(id) {
   const p = D().projects.find(x => x.id === id), s = ov[id];
   if (!p || !s) return `<div class="panel"><div class="hd"><h2>Not available</h2></div><div class="bd"><p class="sub">This project does not exist, or it is not one you own or coordinate.</p><a class="back" href="#projects">← Projects</a></div></div>`;
   if (det.id !== id) { if (!busy) { busy = true; loadDetail(id).then(() => { busy = false; H.render(); }); } return '<p class="sub">Loading the project…</p>'; }
-  const m = M(), int = s.internal, st = s.started, fin = p.stage === 'completed', h = HEALTH[s.health], price = +s.price || 0;
+  const m = M(), int = s.internal, cost = C(), hOnly = !m || (int && !cost), st = s.started, fin = p.stage === 'completed', h = HEALTH[s.health], price = +s.price || 0;
   const list = pays.filter(x => x.project_id === id), y = payTotals(list), a = s.actual || {}, f = s.forecast || {}, base = s.base || {};
   const parent = p.follow_on_of && D().projects.find(x => x.id === p.follow_on_of), kids = D().projects.filter(x => x.follow_on_of === id);
   const coords = D().coords.filter(c => c.project_id === id).map(c => pname(c.person_id));
@@ -262,7 +263,7 @@ function viewProject(id) {
       ${ed && H.me.is_super ? superEdit(p) : ''}
       <p class="note" style="margin:0">${ed ? 'Programme' + (H.isAdmin() ? ' and product' : '') + ' are saved as soon as you change them.' + (H.me.is_super ? '' : (p.stage === 'quote' ? ' Kind, client, dates' : ' Dates') + ', owner and coordinators are changed with “' + (p.stage === 'quote' ? 'Revise quote' : 'Reforecast') + '”.') : `Created by ${esc(pname(p.created_by))} on ${tlabel(p.created_at)} · Last changed by ${esc(pname(p.updated_by))} on ${tlabel(p.updated_at)}`}</p></div></div>`;
   const stage = fin ? '(final)' : st ? '(forecast)' : '(budget)';
-  const stats = !m ? `
+  const stats = hOnly ? `
     <div class="stat"><span>Staff hours budgeted</span><b>${hrs(s.hours)}</b><small>${s.lines.length} people or roles</small></div>
     <div class="stat"><span>Hours logged</span><b>${st ? hrs(s.actual_hours) : '–'}</b><small>${st ? pct(+s.elapsed) + ' of the schedule has passed' : 'not started'}</small></div>
     <div class="stat"><span>Forecast hours</span><b>${st ? hrs(+s.actual_hours + +s.remaining_hours) : hrs(s.hours)}</b><small>logged plus still planned</small></div>
@@ -275,29 +276,29 @@ function viewProject(id) {
     <div class="stat"><span>${s.contracted ? 'Signed price' : 'Quoted price'}</span><b>${money(price)}</b><small>${st ? 'of which pass-through ' + money(s.pass.budget) : 'suggested ' + money(s.suggested)}</small></div>
     <div class="stat"><span>Budget at client rates</span><b>${money(s.budget)}</b><small>${hrs(s.hours)} of staff time</small></div>
     <div class="stat ${spentTone(s)}"><span>Spent to date</span><b>${st ? money(a.cost) : '–'}</b><small>${st ? (noBudget(s) ? 'no budget set, ' : pct(+s.consumed) + ' of budget, ') + pct(+s.elapsed) + ' of schedule' : 'not started'}</small></div>
-    <div class="stat ${price ? (f.margin < 0 ? 'bad' : htone(s.health) || mtone(+f.margin)) : ''}"><span>Margin ${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
+    <div class="stat ${price ? (f.margin < 0 ? 'bad' : htone(s.health) || mtone(+f.margin)) : ''}"><span>Margin ${cost ? '' : 'at client rates '}${stage}</span><b class="${mcls(f.margin)}">${price ? pct(f.margin / price) : '–'}</b><small>${money(f.margin)}${st && price ? ' · budget ' + pct(base.margin / price) : ''}</small></div>
     <div class="stat"><span>Invoiced</span><b>${st ? money(y.inv) : '–'}</b><small>${st ? money(y.paid) + ' paid' : (list.length + ' instalment' + (list.length === 1 ? '' : 's') + ' planned')}</small></div>`;
   const dv = (bud, fc, costRow) => { const d = fc - bud, bad = costRow ? d > 0.5 : d < -0.5; return `<td class="n ${bad ? 'neg' : Math.abs(d) > 0.5 ? 'pos' : ''}">${Math.abs(d) < 0.5 ? '–' : (d > 0 ? '+' : '−') + money(Math.abs(d))}</td>`; };
   const crow = (l, bud, act, fc) => `<tr><td>${l}</td><td class="n">${money(bud)}</td><td class="n">${money(act)}</td><td class="n">${money(fc)}</td>${dv(+bud, +fc, true)}</tr>`;
-  const margin = m && st && !int ? `<div class="panel"><div class="hd"><h2>Margin: budget against actual</h2><span class="note">At what it costs us. ${fin ? 'Final figures.' : 'Forecast = actual to date plus the remaining plan at today’s cost rates.'}</span></div><div class="scroll"><table class="tc4">
+  const margin = m && st && !int ? `<div class="panel"><div class="hd"><h2>Margin${cost ? '' : ' at client rates'}: budget against actual</h2><span class="note">${cost ? 'At what it costs us.' : 'At client rates.'} ${fin ? 'Final figures.' : 'Forecast = actual to date plus the remaining plan' + (cost ? ' at today’s cost rates.' : '.')}</span></div><div class="scroll"><table class="tc4">
     <thead><tr><th></th><th class="n">Original budget</th><th class="n">Actual to date</th><th class="n">${fin ? 'Final' : 'Forecast at completion'}</th><th class="n">Difference</th></tr></thead><tbody>
     <tr><td>Price</td><td class="n">${money(price)}</td><td class="n mut">–</td><td class="n">${money(price)}</td><td class="n">–</td></tr>
-    ${crow('Staff cost', base.staff_cost, a.staff_cost, f.staff_cost)}${crow('Pro forecasters', base.pro, s.pro.actual, s.pro.forecast)}${crow('Other costs', base.markup, s.markup.actual, s.markup.forecast)}${crow('Pass-through', base.pass, s.pass.actual, s.pass.forecast)}${crow('Overhead (' + pct(+s.oh_staff_pct) + ' of staff, ' + pct(+s.oh_other_pct) + ' of other costs)', base.overhead, a.overhead, f.overhead)}
-    <tr class="total"><td>Margin</td><td class="n">${mrg(+base.margin, price)}</td><td class="n mut">–</td><td class="n ${mcls(f.margin)}">${mrg(+f.margin, price)}</td>${dv(+base.margin, +f.margin, false)}</tr></tbody></table></div></div>` : '';
-  const paidOut = +s.pass.actual || 0, dels = H.deliv ? H.deliv.forProject(id) : [];
+    ${cost ? crow('Staff cost', base.staff_cost, a.staff_cost, f.staff_cost) : crow('Staff time', base.staff_price, a.staff_price, f.staff_price)}${crow('Pro forecasters', base.pro, s.pro.actual, s.pro.forecast)}${crow('Other costs', base.markup, s.markup.actual, s.markup.forecast)}${crow('Pass-through', base.pass, s.pass.actual, s.pass.forecast)}${cost ? crow('Overhead (' + pct(+s.oh_staff_pct) + ' of staff, ' + pct(+s.oh_other_pct) + ' of other costs)', base.overhead, a.overhead, f.overhead) : crow('Indirect (' + pct(+s.indirect_pct) + ')', base.indirect, a.indirect, f.indirect)}
+    <tr class="total"><td>Margin${cost ? '' : ' at client rates'}</td><td class="n">${mrg(+base.margin, price)}</td><td class="n mut">–</td><td class="n ${mcls(f.margin)}">${mrg(+f.margin, price)}</td>${dv(+base.margin, +f.margin, false)}</tr></tbody></table></div></div>` : '';
+  const paidOut = +s.pass.actual || 0, toDate = (+(cost ? a.own : a.cost) || 0) - paidOut, dels = H.deliv ? H.deliv.forProject(id) : [];
   const pe = payEdit && payEdit.id === id && p.stage === 'active';
   const payments = int || !m ? '' : `<div class="panel" id="p-pays"><div class="hd"><h2>Invoices and payments</h2>${pe ? '<span class="note">Editing the schedule</span>' : p.stage === 'active' ? `<button class="sm" data-act="p-ye" data-v="${id}">Edit schedule</button>` : `<span class="note">${st ? 'Amounts are fixed by the contract' : 'Draft schedule. Edit it with Revise quote'}</span>`}</div>
     ${pe ? payForm(id, price) : list.length ? `<div class="scroll"><table class="tc2"><thead><tr><th>Instalment</th><th class="n">Service</th><th class="n">Pass-through</th><th>Expected invoice date</th>${st ? '<th>Raised when</th>' : ''}<th>Status</th><th></th></tr></thead><tbody>
     ${list.map(x => { const ps = st ? payStatus(x) : ['', 'Planned']; return `<tr><td>${esc(x.label)}</td><td class="n">${+x.service_amount ? money(x.service_amount) : '–'}</td><td class="n">${+x.pass_amount ? money(x.pass_amount) : '–'}</td><td>${dlabel(x.due_date)}</td>${st ? `<td><select data-paydel="${x.id}" aria-label="Raised when" style="max-width:240px"><option value="">On a date</option>${dels.map(d => `<option value="${d.id}" ${x.deliverable_id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>` : ''}<td><span class="pill ${ps[0]}">${ps[1]}</span>${st && H.deliv && H.deliv.isReady(x) ? ' <span class="pill watch">Ready to invoice</span>' : ''}</td>
       <td>${!st ? '' : (x.status === 'paid' ? '' : `<button class="sm" data-act="p-pay" data-o="${x.status === 'planned' ? 'invoiced' : 'paid'}" data-v="${x.id}">${x.status === 'planned' ? 'Mark invoiced' : 'Mark paid'}</button> `) + (x.status === 'planned' ? '' : `<button class="sm" data-act="p-pay" data-o="undo" data-v="${x.id}">${x.status === 'paid' ? 'Undo paid' : 'Undo invoiced'}</button>`)}</td></tr>`; }).join('')}
     <tr class="total"><td>Total</td><td class="n">${money(y.svc)}</td><td class="n">${money(y.pas)}</td><td colspan="${st ? 4 : 3}">${Math.abs(y.sched - price) > 1 ? `<span class="neg">Schedule is ${money(Math.abs(y.sched - price))} ${y.sched > price ? 'above' : 'below'} the price of ${money(price)}</span> ${st ? `<button class="sm" data-act="p-fit" data-v="${id}">Fit last instalment</button>` : ''}` : 'Matches the price'}</td></tr></tbody></table></div>` : `<div class="bd"><p class="note">No payment schedule yet.${st ? '' : ' Add one with Revise quote.'}</p></div>`}
-    ${st ? `<div class="bd two" style="border-top:1px solid var(--line);gap:14px 48px"><dl class="kv"><dt class="cap-h">Service</dt><dt>Service invoiced</dt><dd>${money(y.invS)} of ${money(y.svc)}</dd><dt>Service paid</dt><dd>${money(y.paidS)}</dd><dt>Our cost to date, without pass-through</dt><dd>${money(a.own - paidOut)}</dd><dt>Service invoiced minus cost to date</dt><dd class="${mcls(y.invS - (a.own - paidOut))}">${money(y.invS - (a.own - paidOut))}</dd></dl>
+    ${st ? `<div class="bd two" style="border-top:1px solid var(--line);gap:14px 48px"><dl class="kv"><dt class="cap-h">Service</dt><dt>Service invoiced</dt><dd>${money(y.invS)} of ${money(y.svc)}</dd><dt>Service paid</dt><dd>${money(y.paidS)}</dd><dt>${cost ? 'Our cost to date' : 'Spent to date at client rates'}, without pass-through</dt><dd>${money(toDate)}</dd><dt>Service invoiced minus ${cost ? 'cost' : 'spent'} to date</dt><dd class="${mcls(y.invS - toDate)}">${money(y.invS - toDate)}</dd></dl>
       <dl class="kv"><dt class="cap-h">Pass-through</dt><dt>Pass-through invoiced</dt><dd>${money(y.invP)} of ${money(y.pas)}</dd><dt>Pass-through collected</dt><dd>${money(y.paidP)}</dd><dt>Pass-through paid out by us</dt><dd>${money(paidOut)}</dd><dt>Paid out but not yet collected</dt><dd class="${paidOut - y.paidP > 0 ? 'neg' : ''}">${money(Math.max(0, paidOut - y.paidP))}</dd></dl></div>` : ''}</div>`;
-  const cat = !m ? [['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual]].concat(int ? [] : [['Pass-through', s.pass.budget, s.pass.actual]])
+  const cat = hOnly ? [['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual]].concat(int ? [] : [['Pass-through', s.pass.budget, s.pass.actual]])
     : int ? [['Staff time at cost', s.staff_price, a.staff_price], ['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual]]
     : [['Staff time', s.staff_price, a.staff_price], ['Pro forecasters', s.pro.budget, s.pro.actual], ['Other costs', s.markup.budget, s.markup.actual], ['Indirect (' + pct(+s.indirect_pct) + ')', s.indirect, a.indirect], ['Pass-through', s.pass.budget, s.pass.actual]];
   const bva = (bud, act) => { bud = +bud || 0; act = +act || 0; return `<td class="n">${money(bud)}</td>${st ? `<td class="n">${money(act)}</td><td><div class="bar ${act > bud ? 'over' : ''}"><i style="width:${bud ? Math.min(100, act / bud * 100) : 0}%"></i></div></td><td class="n ${act > bud ? 'neg' : ''}">${money(bud - act)}</td>` : ''}`; };
-  const totB = m ? s.budget : +s.pro.budget + +s.markup.budget + +s.pass.budget, totA = m ? a.cost : +s.pro.actual + +s.markup.actual + +s.pass.actual;
+  const totB = !hOnly ? s.budget : +s.pro.budget + +s.markup.budget + +s.pass.budget, totA = !hOnly ? a.cost : +s.pro.actual + +s.markup.actual + +s.pass.actual;
   const hasCR = s.lines.some(l => l.client_rate != null), hasCost = s.lines.some(l => l.cost_rate != null);
   const team = s.lines.map(l => { const pe = l.person_id && H.P(l.person_id), role = pe ? H.TM(pe.team_id) : H.R(l.role_id), fc = +l.actual_hours + +l.remaining_hours;
     return `<tr><td>${pe ? esc(pe.name) : '<span class="mut">Person not decided</span>'}${l.note ? `<div class="note" style="white-space:normal;max-width:260px">${esc(l.note)}</div>` : ''}</td><td>${role ? esc(role.name) + (pe ? '' : ' (role)') : '–'}</td><td>${l.manual ? 'By hand' : 'Even'}</td>
@@ -327,7 +328,7 @@ function viewProject(id) {
   ${tab === 'overview' ? `<div class="stats">${stats}</div>${charts(p, s, m, int)}${contract}${H.quote.history(p)}`
   : tab === 'money' ? `${margin}${payments}`
   : tab === 'delivery' ? (delivery || '<div class="panel"><div class="bd"><p class="sub" style="margin:0">Nothing here yet. Deliverables, hours worked and recorded costs appear once the project has them.</p></div></div>')
-  : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${!m ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table class="tcl">
+  : `  <div class="panel"><div class="hd"><h2>Budget ${st ? 'against actual ' : ''}by category</h2><span class="note">${hOnly ? 'Staff time is shown in hours, below' : int ? 'At cost rates' : 'At client rates'}${s.reforecast ? ' · latest reforecast' : ''}</span></div><div class="scroll"><table class="tcl">
     <thead><tr><th>Category</th><th class="n">Budget</th>${st ? '<th class="n">Actual</th><th>Used</th><th class="n">Remaining</th>' : ''}</tr></thead>
     <tbody>${cat.map(r => `<tr><td>${r[0]}</td>${bva(r[1], r[2])}</tr>`).join('')}<tr class="total"><td>Total</td>${bva(totB, totA)}</tr></tbody></table></div></div>
   <div class="panel"><div class="hd"><h2>Team and hours</h2><span class="note">${st && s.hours_assumed ? 'No time sheet data yet, so past half-months are shown as run to plan' : 'Actual hours come from time logs'}</span></div><div class="scroll"><table class="tcl">
@@ -339,9 +340,9 @@ function viewProject(id) {
     ${det.costs.map(e => `<tr><td>${esc(e.label || CATS[e.category])}</td><td>${CATS[e.category]}</td><td class="wrapc">${esc(e.note || '')}</td><td>${int ? 'At cost' : e.treatment === 'pass' ? 'Pass-through' : 'Marked up'}</td><td class="n">${money(e.amount)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
   ${scenariosPanel(p, int)}
   <div class="panel"><div class="hd"><h2>Budget history</h2><span class="note">${st ? 'The original budget is the baseline. Reforecasts sit beside it' : 'Every saved quote is kept'}</span></div><div class="scroll"><table>
-    <thead><tr><th>Version</th><th>Saved</th><th class="n">Hours</th>${m ? `<th class="n">Budget</th><th class="n">Price</th>${int ? '' : '<th class="n">Margin</th>'}` : ''}<th>Saved by</th><th>Note</th></tr></thead>
+    <thead><tr><th>Version</th><th>Saved</th><th class="n">Hours</th>${!hOnly ? `<th class="n">Budget</th><th class="n">Price</th>${int ? '' : '<th class="n">Margin</th>'}` : ''}<th>Saved by</th><th>Note</th></tr></thead>
     <tbody>${s.versions.map((v, i) => `<tr><td>${v.kind === 'quote' && i > 0 ? 'Revised quote' : v.kind === 'original' && !v.is_baseline ? 'Original budget (replaced)' : KIND[v.kind]}${v.is_current && s.versions.length > 1 ? ' <span class="mut">· current</span>' : ''}</td><td>${tlabel(v.created_at)}</td><td class="n">${hrs(v.hours)}</td>
-      ${m ? `<td class="n">${v.budget != null ? money(v.budget) : '–'}</td><td class="n">${int || v.price == null ? '–' : money(v.price)}</td>${int ? '' : `<td class="n">${+v.price ? pct(v.margin / v.price) : '–'}</td>`}` : ''}<td>${esc(v.by || '–')}</td><td class="wrapc">${esc(v.note)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
+      ${!hOnly ? `<td class="n">${v.budget != null ? money(v.budget) : '–'}</td><td class="n">${int || v.price == null ? '–' : money(v.price)}</td>${int ? '' : `<td class="n">${+v.price && v.margin != null ? pct(v.margin / v.price) : '–'}</td>`}` : ''}<td>${esc(v.by || '–')}</td><td class="wrapc">${esc(v.note)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
 }
 
 /* ---------- hours worked (admins and project admins) ---------- */
