@@ -24,7 +24,7 @@ const LINK = "<" + HUB_URL + "|Log my time in Meticulus>";
 
 // The channel post when a half-month opens for logging.
 const announcement = (a: Announce) =>
-  "Hi everyone :wave:\n\nTime logging is now open for *" + a.label + "*.\nPlease log your time in Meticulus by *" + a.due_by + "*.\n\nThank you! :pray:\n" + LINK;
+  "<!channel> Hi everyone :wave:\n\nTime logging is now open for *" + a.label + "*.\nPlease log your time in Meticulus by *" + a.due_by + "*.\n\nThank you! :pray:\n" + LINK;
 
 // The weekly message to one person, only about late half-months.
 function message(name: string, late: Item[]) {
