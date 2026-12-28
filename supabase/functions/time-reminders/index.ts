@@ -24,15 +24,15 @@ const LINK = "<" + HUB_URL + "|Log my time in Meticulus>";
 
 // The channel post when a half-month opens for logging.
 const announcement = (a: Announce) =>
-  "Hi everyone :wave: Time logging is now open for *" + a.label + "*. Please log your time in Meticulus by *" + a.due_by + "*. Thank you! :pray:\n" + LINK;
+  "Hi everyone :wave:\n\nTime logging is now open for *" + a.label + "*.\nPlease log your time in Meticulus by *" + a.due_by + "*.\n\nThank you! :pray:\n" + LINK;
 
 // The weekly message to one person, only about late half-months.
 function message(name: string, late: Item[]) {
-  const hi = "Hi " + name.split(" ")[0] + " :wave: ";
+  const hi = "Hi " + name.split(" ")[0] + " :wave:\n\n";
   const body = late.length === 1
-    ? hi + "Your time log for *" + late[0].label + "* is overdue. It was due " + late[0].due_by + ". Please log it today so our project numbers stay up to date. Thank you!"
-    : hi + "These time logs are overdue:\n" + late.map((i) => "• *" + i.label + "* (due " + i.due_by + ")").join("\n") + "\nPlease catch up today so our project numbers stay up to date. Thank you!";
-  return body + "\n" + LINK;
+    ? hi + "Your time log for *" + late[0].label + "* is overdue. It was due " + late[0].due_by + ".\nPlease log it today so our project numbers stay up to date."
+    : hi + "These time logs are overdue:\n" + late.map((i) => "• *" + i.label + "* (due " + i.due_by + ")").join("\n") + "\n\nPlease catch up today so our project numbers stay up to date.";
+  return body + "\n\nThank you!\n" + LINK;
 }
 
 // Sample half-months for a test, counted back from today: the one that opened most recently, and the one before it.
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
       if (!u.ok) notes.push("You were not found in Slack by email (" + u.error + ")");
       else {
         const m = await slack("chat.postMessage", token, { channel: u.user.id, unfurl_links: "false",
-          text: "_Test: this is how a late-log reminder looks._\n" + message(u.user.real_name || u.user.name || "there", [ex.late]) });
+          text: "_Test: this is how a late-log reminder looks._\n\n" + message(u.user.real_name || u.user.name || "there", [ex.late]) });
         if (!m.ok) notes.push("Slack refused the direct message (" + m.error + ")");
       }
       const ch = await db.from("settings").select("value").eq("key", "time_reminders_channel").maybeSingle();
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
       if (!channel) notes.push("No channel is set for the channel post");
       else {
         const m = await slack("chat.postMessage", token, { channel, unfurl_links: "false",
-          text: "_Test: this is how the post looks when logging opens._\n" + announcement(ex.announce) });
+          text: "_Test: this is how the post looks when logging opens._\n\n" + announcement(ex.announce) });
         if (!m.ok) notes.push("Slack refused the channel post (" + m.error + (m.error === "not_in_channel" ? ": add the app to the channel first" : "") + ")");
       }
     }
@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
     if (test_email) {
       const u = await slack("users.lookupByEmail", token, { email: test_email });
       target = u.ok ? u.user.id : "";
-      text = "_Preview of the channel post:_\n" + text;
+      text = "_Preview of the channel post:_\n\n" + text;
     }
     if (!target) problems.push({ name: "Channel post", problem: test_email ? "Trial person not found in Slack" : "No channel set" });
     else {
