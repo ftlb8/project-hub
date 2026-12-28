@@ -13,7 +13,7 @@ const cname = p => p.type === 'internal' ? 'Internal and misc.' : (H.data.client
 const live = () => H.data.projects.filter(p => p.stage === 'active' || (incQuotes && p.stage === 'quote'));
 
 async function load() {
-  const { data, error } = await sb.from('actual_hours').select('person_id,period_start,hours'); if (error) { fail('Could not load hours worked', error); return; }
+  const { data, error } = await H.readAll(() => sb.from('actual_hours').select('person_id,period_start,hours'), ['project_id', 'person_id', 'period_start']); if (error) { fail('Could not load hours worked', error); return; }
   act = {}; for (const r of data) { const k = r.person_id + '|' + r.period_start; act[k] = (act[k] || 0) + +r.hours; }
 }
 

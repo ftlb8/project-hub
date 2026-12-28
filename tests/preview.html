@@ -55,7 +55,7 @@ const H=window.Hub={sb:{from:t=>chain(tables[t]||[]),rpc:n=>Promise.resolve({dat
  render(){let h=(location.hash||'#home').slice(1);if(!GROUPS.some(g=>g[1].some(t=>t[0]===h))&&!/^(project|client|programme)-/.test(h))h='home';const kind=/^(project|client|programme)-/.test(h)?h.split('-')[0]:h,cur={project:'projects',client:'clients',programme:'projects'}[kind]||h,pg=H.pages[kind],curG=GROUPS.find(g=>g[1].some(t=>t[0]===cur))||GROUPS[0];
   $('#nav').innerHTML=GROUPS.map(([g,its])=>`<a href="#${its[0][0]}" ${g===curG[0]?'aria-current="true"':''}>${g}</a>`).join('');$('#subnav').innerHTML=curG[1].length<2?'':curG[1].map(([k,l])=>`<a href="#${k}" ${cur===k?'aria-current="page"':''}>${l}</a>`).join('');
   $('#app').innerHTML=pg&&pg.view?pg.view(h):'<p class="sub">This page is not in the preview.</p>';pg&&pg.after&&pg.after()}};
-for(const m of ['settings','pipeline','projects','clients','programmes','deliveries','planning','time','teamtime','reports','home']) await import('../web/'+m+'.js');
+for(const m of ['rows','settings','pipeline','projects','clients','programmes','deliveries','planning','time','teamtime','reports','home']) await import('../web/'+m+'.js');
 for(const p of Object.values(H.pages)) if(p.load) await p.load();
 window.addEventListener('hashchange',H.render); H.render();
 </script></body></html>

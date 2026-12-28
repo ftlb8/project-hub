@@ -7,14 +7,14 @@ const roles = [{ id: 'r1', name: 'Engineer', active: true }];
 let me = people[0];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const rpcs = [];
-const chain = data => { const o = { select: () => o, order: () => o, eq: () => o, maybeSingle: () => o, then: (f) => Promise.resolve({ data, error: null }).then(f) }; return o; };
+const chain = data => { const o = { select: () => o, order: () => o, range: () => o, eq: () => o, maybeSingle: () => o, then: (f) => Promise.resolve({ data, error: null }).then(f) }; return o; };
 const tables = { clients: [{ id: 'c1', name: 'Acme', type: 'Commercial' }], projects: [{ id: 'p1', name: 'Old quote', type: 'client', client_id: 'c1', stage: 'quote', owner_id: 'a', start_date: '2027-01-01', end_date: '2027-02-28', description: 'd' }],
   project_coordinators: [{ project_id: 'p1', person_id: 'b' }], budget_versions: [{ id: 'v1', project_id: 'p1', kind: 'quote', created_at: '2026-11-28T10:00:00Z', indirect_pct: .1 }], version_money: [{ version_id: 'v1', price: 5000 }] };
-globalThis.window.Hub = { sb: { from: t => chain(tables[t] || []), rpc: (n, a) => { rpcs.push(n); return Promise.resolve({ data: n === 'capacity_rows' ? [] : { hours: 80, pro: 0, markup: 0, pass: 0, staff_price: 12000, staff_cost: 4000, indirect: 1200, overhead: 1200, budget: 13200, suggested: 13200, price: 13200, own: 5200, margin: 8000, rates_as_of: '2026-11-28' }, error: null }); } },
+globalThis.window.Hub = { sb: { from: t => chain(tables[t] || []), rpc: (n, a) => { rpcs.push(n); if (n === 'capacity_rows') return chain([]); return Promise.resolve({ data: { hours: 80, pro: 0, markup: 0, pass: 0, staff_price: 12000, staff_cost: 4000, indirect: 1200, overhead: 1200, budget: 13200, suggested: 13200, price: 13200, own: 5200, margin: 8000, rates_as_of: '2026-11-28' }, error: null }); } },
   $: s => document.querySelector(s), esc: s => String(s ?? ''), money: n => '$' + Math.round(n), pct: n => Math.round(n * 100) + '%', MON, dlabel: s => s || '–', usd: s => s || '', parseUS: () => null, today: () => '2026-11-28', toast() {}, fail(w, e) { console.log('FAIL', w, e.message); }, WK: 52 / 24,
   db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), avail: p => p.weekly_hours * p.project_share * 52 / 24, activeOn: () => true, isAdmin: () => false, seesAll: () => false, render() {},
   settings: { default_indirect_pct: .1, overhead_staff_pct: .3, overhead_other_pct: .1 }, get me() { return me; }, pages: {}, guard: null, go() {} };
-await import('../web/quotes.js'); await import('../web/pipeline.js');
+await import('../web/rows.js'); await import('../web/quotes.js'); await import('../web/pipeline.js');
 const pg = window.Hub.pages.quotes, bad = s => /undefined|NaN|\[object/.test(s) ? 'BAD ' + s.match(/.{60}(undefined|NaN|\[object).{40}/)[0] : 'ok';
 await pg.load();
 for (const who of people) { me = who; console.log(who.access_level, 'home', bad(pg.view()), /Price/.test(pg.view()) ? 'price shown' : 'no price'); }

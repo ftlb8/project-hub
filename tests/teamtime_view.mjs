@@ -21,12 +21,14 @@ const reset = () => {
     .map(([person_id, project_id, category_id, value, hours, x], i) => ({ id: 'e' + i, person_id, period_start: P, project_id, category_id, value, hours, ...(x || {}) }));
 };
 reset();
-const chain = data => { const o = { select: () => o, order: () => o, eq: () => o, then: f => Promise.resolve({ data, error: null }).then(f) }; return o; };
+// like the real database: at most 1000 rows a call, whatever is asked for
+const chain = data => { let r = [0, 1e9], by = []; const o = { select: () => o, order: c => (by.push(c), o), eq: () => o, range: (a, b) => (r = [a, b], o),
+  then: f => Promise.resolve({ data: data.slice().sort((x, y) => { for (const c of by) if (x[c] !== y[c]) return x[c] < y[c] ? -1 : 1; return 0; }).slice(r[0], Math.min(r[1] + 1, r[0] + 1000)), error: null }).then(f) }; return o; };
 window.Hub = { sb: { from: t => chain(t === 'time_categories' ? cats : t === 'time_logs' ? logs : t === 'time_entries' ? entries : []), rpc: () => Promise.resolve({ error: null }) },
   $: s => document.querySelector(s), esc: s => String(s ?? ''), dlabel: s => s ? MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + ', ' + s.slice(0, 4) : '–', MON, today: () => today, toast() {}, fail(w, e) { console.log('FAIL', w, e && e.message); },
   render() {}, reloadAll: async () => {}, period, settings: { time_tracking_start: '2026-10-16', time_due_days: 7 }, data: { projects, clients: [{ id: 'k1', name: 'Acme' }] }, pages: {},
   db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), isAdmin: () => admin, seesAll: () => true, get me() { return me; } };
-await import('../web/teamtime.js');
+await import('../web/rows.js'); await import('../web/teamtime.js');
 const pg = window.Hub.pages.teamtime, bad = s => /undefined|NaN|\[object|>null</.test(s) ? 'BAD ' + (s.match(/.{0,70}(undefined|NaN|\[object|>null<).{0,40}/) || [''])[0] : 'ok';
 let fails = 0; const check = (name, ok) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', name); };
 const count = (s, re) => (s.match(re) || []).length;
@@ -78,4 +80,9 @@ admin = false; await clickOn('tt-open', 'd'); await clickOn('tt-open', 'c'); htm
 check('project admin: View button, no inputs, no primary', />View<\/button>/.test(html) && !/View or correct/.test(html) && !/<input type="number"/.test(html) && count(html, /class="primary"/g) === 0);
 html = pg.view();
 check('project admin: read-only detail shows was / added / removed', /was 70%/.test(html) && /added by admin/.test(html) && /removed, was 10%/.test(html) && bad(html) === 'ok');
+
+// more entries than the database returns in one call: the newest period still counts in full (was 0 h for everyone past row 1000)
+entries = [...Array.from({ length: 1100 }, (_, i) => ({ id: 'a' + String(i).padStart(5, '0'), person_id: 'z', period_start: '2026-10-16', project_id: 'p1', category_id: null, value: 1, hours: 1 })), ...entries];
+await pg.load(); html = pg.view();
+check('over 1000 entries: hours logged and Ann’s percentages still show', html.includes('<b>' + sumE + ' h</b>') && /Ann Admin[\s\S]*?88 h of 88 h/.test(html));
 process.exit(fails ? 1 : 0);

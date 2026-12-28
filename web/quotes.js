@@ -42,7 +42,7 @@ async function load() {
     sb.from('clients').select('id,name,type,created_by').order('name'),
     sb.from('projects').select('*').order('created_at', { ascending: false }),
     sb.from('project_coordinators').select('*'),
-    sb.rpc('capacity_rows'),
+    H.readAll(() => sb.rpc('capacity_rows'), ['project_id', 'person_id', 'role_id', 'period_start', 'hours']),
     sb.from('budget_versions').select('id,project_id,kind,created_at').eq('is_current', true),
     sb.from('version_money').select('version_id,price'),
     sb.from('programmes').select('*').order('name'),
