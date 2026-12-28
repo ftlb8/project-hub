@@ -31,7 +31,7 @@ window.Hub.data.clients = [{ id: 'c1', name: 'Acme', type: 'Commercial', created
 window.Hub.data.cap = [{ project_id: 'p1', stage: 'active', person_id: 'b', role_id: null, period_start: '2026-11-16', hours: 40 }, { project_id: 'p0', stage: 'quote', person_id: 'b', role_id: null, period_start: '2026-11-16', hours: 50 }, { project_id: 'p0', stage: 'quote', person_id: null, role_id: 'r1', period_start: '2026-12-01', hours: 12 }];
 people.forEach(p => { p.weekly_hours = 40; p.project_share = .8; });
 tables.client_details = [{ client_id: 'c1', contact: 'Jo', notes: 'n' }];
-await import('../web/rows.js'); await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/clients.js'); await import('../web/planning.js');
+await import('../web/vsrates.js'); await import('../web/rows.js'); await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/clients.js'); await import('../web/planning.js');
 let leaks = 0; const leak = s => { leaks++; return ' OUR COST ' + s.match(OURS)[0]; };
 const pg = window.Hub.pages, bad = s => /undefined|NaN|\[object|null/.test(s) ? 'BAD ' + s.match(/.{70}(undefined|NaN|\[object|null).{40}/)[0] : 'ok';
 for (const who of people) { me = who; await pg.projects.load(); const out = [who.access_level, 'list:' + bad(pg.projects.view())];
@@ -39,7 +39,7 @@ for (const who of people) { me = who; await pg.projects.load(); const out = [who
     out.push(p.stage + ':' + bad(html) + (who.access_level === 'coord' && /Margin|Signed price|Invoices and payments|Contract link|\$40000/.test(html) ? ' MONEY' : '') + (who.access_level !== 'admin' && /Cost rate today/.test(html) ? ' RATE' : '') + (who.access_level === 'owner' && OURS.test(html) ? leak(html) : '') + (/Hours worked/.test(html) ? ' [hours grid]' : '') + (/value="22.5"/.test(html) && /plan 20/.test(html) ? ' [filled]' : '')); }
   await pg.clients.load(); await pg.schedule.load(); const cl = pg.clients.view(), c1 = pg.client.view('client-c1'), c2 = pg.client.view('client-c2'), sc = pg.schedule.view(), ca = pg.capacity.view();
   out.push('clients:' + bad(cl) + (/Other Co/.test(cl) ? ' [sees other client]' : '') + (who.access_level === 'coord' && /Contracted|Margin/.test(cl + c1) ? ' MONEY' : ''), 'client:' + bad(c1), 'c2:' + (/Not available/.test(c2) ? 'hidden' : 'shown'), 'schedule:' + bad(sc) + (/\$/.test(sc) ? ' MONEY' : ''), 'capacity:' + bad(ca) + (/\$/.test(ca) ? ' MONEY' : '') + (/130%/.test(ca) ? ' [130% load]' : ''));
-  if (who.access_level === 'owner') { const s = pg.projects.view() + cl + c1; if (OURS.test(s)) out.push(leak(s)); if (!/Margin at client rates/.test(s)) { leaks++; out.push('FAIL margin label'); } }
+  if (who.access_level === 'owner') { const s = pg.projects.view() + cl + c1; if (OURS.test(s)) out.push(leak(s)); if (!/Price vs client rates/.test(s) || /Margin/.test(s)) { leaks++; out.push('FAIL margin label'); } }
   console.log(out.join(' | ')); }
 if (leaks) { console.log('FAIL an owner sees our cost'); process.exit(1); }
 // List order: client work first, internal after, each alphabetical (the data has 'P quote' before 'P active').

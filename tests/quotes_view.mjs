@@ -15,7 +15,7 @@ globalThis.window.Hub = { sb: { from: t => chain(tables[t] || []), rpc: (n, a) =
   $: s => document.querySelector(s), esc: s => String(s ?? ''), money: n => '$' + Math.round(n), pct: n => Math.round(n * 100) + '%', MON, dlabel: s => s || '–', usd: s => s || '', parseUS: () => null, today: () => '2026-11-28', toast() {}, fail(w, e) { console.log('FAIL', w, e.message); }, WK: 52 / 24,
   db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id), P: id => people.find(p => p.id === id), avail: p => p.weekly_hours * p.project_share * 52 / 24, activeOn: () => true, isAdmin: () => false, seesAll: () => false, render() {},
   settings: { default_indirect_pct: .1, overhead_staff_pct: .3, overhead_other_pct: .1 }, get me() { return me; }, pages: {}, guard: null, go() {} };
-await import('../web/rows.js'); await import('../web/quotes.js'); await import('../web/pipeline.js');
+await import('../web/vsrates.js'); await import('../web/rows.js'); await import('../web/quotes.js'); await import('../web/pipeline.js');
 const pg = window.Hub.pages.quotes, bad = s => /undefined|NaN|\[object/.test(s) ? 'BAD ' + s.match(/.{60}(undefined|NaN|\[object).{40}/)[0] : 'ok';
 await pg.load();
 for (const who of people) { me = who; console.log(who.access_level, 'home', bad(pg.view()), /Price/.test(pg.view()) ? 'price shown' : 'no price'); }
@@ -30,12 +30,13 @@ for (const who of people) { me = who;
     const html = pg.view(); pg.after(); await new Promise(r => setTimeout(r, 400));
     const sumHtml = els['#b-sum'].innerHTML + els['#b-mar'].innerHTML;
     console.log(who.access_level, mode || 'new', bad(html), bad(sumHtml), who.access_level === 'coord' && /Suggested price|Margin<|Indirect %|Payment schedule|Price to quote/.test(html + sumHtml) ? 'MONEY LEAK' : '', mode === 'revise' ? (/outside the project dates/.test(els['#b-m-0'].innerHTML) ? 'outside-hours flagged' : 'NO outside flag') : '');
-    // an owner gets the price and the margin at client rates (14,200 less 13,200), never our cost
-    if (who.access_level === 'owner') { const s = html + sumHtml, okk = !/Our staff cost|Overhead|Staff time at cost|\$(4000|5200|9000)\b/.test(s) && (mode === 'internal' || /Margin at client rates<\/dt><dd class="">7% · \$1000/.test(s)); if (!okk) bads++; console.log(okk ? 'ok' : 'FAIL', 'owner sees no cost of ours', mode || 'new'); }
+    // an owner sees the price against client rates (14,200 against 13,200), nothing called a margin, never our cost
+    if (who.access_level === 'owner') { const s = html + sumHtml, okk = !/Our staff cost|Overhead|Staff time at cost|\$(4000|5200|9000)\b/.test(s) && (mode === 'internal' || (/Price vs client rates<\/dt><dd>8% above · \$1000/.test(s) && !/Margin/.test(s))); if (!okk) bads++; console.log(okk ? 'ok' : 'FAIL', 'owner sees no cost of ours', mode || 'new'); }
   } }
 // Kind and client: open while it is a quote for people who set the price, locked for coordinators and once won.
 const lock = h => ['b-type', 'b-client'].map(k => /disabled/.test(h.match(new RegExp(`<select id="${k}"[^>]*>`))[0]) ? 'locked' : 'open').join('/');
 const want = [['a', 'revise', 'open/open'], ['b', 'revise', 'locked/locked'], ['a', 'reforecast', 'locked/locked'], ['a', 'correct', 'locked/locked']];
 for (const [id, mode, exp] of want) { me = people.find(p => p.id === id); await pg._draft(tables.projects[0], mode); const got = lock(pg.view()); if (got !== exp) bads++; console.log(got === exp ? 'ok' : 'FAIL', 'kind/client', me.access_level, mode, got); }
 console.log('rpcs', [...new Set(rpcs)].join(','));
+{ const { vsRates } = window.Hub.vs, m = n => '$' + n; const got = [vsRates(0, 100, m), vsRates(10, 110, m), vsRates(-20, 80), vsRates(1, 1001), vsRates(50, 50, m)].join('|'), okk = got === 'At client rates|10% above · $10|20% below|under 1% above|above · $50'; if (!okk) bads++; console.log(okk ? 'ok' : 'FAIL', 'price vs client rates wording', okk ? '' : got); }
 process.exit(bads ? 1 : 0);

@@ -1,13 +1,14 @@
 // Programmes: projects that belong together, such as several runs under one client contract.
 // A programme has no budget of its own. Its projects carry the dates, budget, price and margin; this page only adds them up.
 const H = window.Hub, { sb, $, esc, money, pct, dlabel, toast, fail } = H;
+const { VS, VS_NOTE, vsRates } = H.vs;
 
 let adding = false;
 const M = () => H.me.access_level !== 'coord';
 const costOf = s => s.forecast ? +(H.seesAll() ? s.forecast.own : s.forecast.cost) || 0 : 0; // what it costs us; for an owner, the forecast at client rates
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 const hrs = n => Math.round(+n || 0).toLocaleString('en-US') + ' h';
-const mcls = v => v < 0 ? 'neg' : '';
+const mcls = v => v < 0 && H.seesAll() ? 'neg' : ''; // below client rates is a pricing choice, not a loss, so an owner sees no red
 const dash = '<span class="mut">–</span>';
 
 // Only projects the viewer can see come back from the overview, so hidden ones are never counted.
@@ -26,7 +27,7 @@ const clientOf = (g, ps) => {
   const ov = H.proj.ov(), open = H.seesAll() || cl.created_by === H.me.id || H.data.projects.some(p => p.type !== 'internal' && p.client_id === cl.id && ov[p.id]);
   return { cl, open };
 };
-const mrg = (v, price) => price ? `${money(v)} <span class="mut">· ${pct(v / price)}</span>` : money(v);
+const mrg = (v, price) => !H.seesAll() ? vsRates(v, price, money) : price ? `${money(v)} <span class="mut">· ${pct(v / price)}</span>` : money(v);
 
 /* ---------- programme page ---------- */
 function viewProgramme(id) {
@@ -43,8 +44,8 @@ function viewProgramme(id) {
     <div class="stat"><span>Projects</span><b>${r.ps.length}</b><small>${r.act} active</small></div>
     <div class="stat"><span>Hours logged</span><b>${hrs(r.hours)}</b><small>across the projects</small></div>
     ${m ? `<div class="stat"><span>Total price</span><b>${money(r.price)}</b><small>signed projects only</small></div>
-    <div class="stat ${r.price ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>Margin</span><b class="${mcls(r.margin)}">${r.price ? pct(r.margin / r.price) : '–'}</b><small>${r.price ? money(r.margin) + (H.seesAll() ? ', forecast' : ', forecast at client rates') : 'no price yet'}</small></div>` : ''}</div>
-  <div class="panel"><div class="hd"><h2>Projects in this programme</h2></div><div class="scroll"><table class="${m ? 'tc5' : 'tc4'}"><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th class="n">Hours logged</th>${m ? '<th class="n">Price</th><th class="n">' + (H.seesAll() ? 'Cost' : 'Cost at client rates') + '</th><th class="n">Margin</th>' : ''}<th>Health</th></tr></thead>
+    <div class="stat ${r.price && H.seesAll() ? (r.margin < 0 ? 'bad' : 'good') : ''}"><span>${H.seesAll() ? 'Margin' : VS}</span><b class="${mcls(r.margin)}">${!r.price ? '–' : H.seesAll() ? pct(r.margin / r.price) : vsRates(r.margin, r.price)}</b><small>${r.price ? money(H.seesAll() ? r.margin : Math.abs(r.margin)) + ', forecast' : 'no price yet'}</small></div>` : ''}</div>
+  <div class="panel"><div class="hd"><h2>Projects in this programme</h2></div><div class="scroll"><table class="${m ? 'tc5' : 'tc4'}"><thead><tr><th>Project</th><th>Stage</th><th>Dates</th><th class="n">Hours logged</th>${m ? '<th class="n">Price</th><th class="n">' + (H.seesAll() ? 'Cost' : 'Budget at client rates') + '</th><th class="n">' + (H.seesAll() ? 'Margin' : VS) + '</th>' : ''}<th>Health</th></tr></thead>
     <tbody>${r.ps.map(({ p, s }) => { const h = X.HEALTH[s.health], price = +s.price || 0, cost = costOf(s), mg = price - cost;
       return `<tr class="click" data-act="p-open" data-v="${p.id}" tabindex="0"><td class="name"><a class="lnk" href="#project-${p.id}">${esc(p.name)}</a></td><td><span class="pill ${X.pillCls(p)}">${X.stageName(p)}</span></td><td>${dlabel(p.start_date)} to ${dlabel(p.end_date)}</td><td class="n">${s.started ? hrs(s.actual_hours) : dash}</td>
       ${m ? `<td class="n">${s.internal ? dash : money(price) + (s.contracted ? '' : ' <span class="mut">est.</span>')}</td><td class="n">${s.internal && !H.seesAll() ? dash : money(cost)}</td><td class="n ${mcls(mg)}">${price ? mrg(mg, price) : dash}</td>` : ''}

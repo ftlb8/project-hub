@@ -26,7 +26,7 @@ window.Hub = { sb: { from: t => chain(t, []), rpc: () => Promise.resolve({ data:
   period: { pi: iso => (+iso.slice(0, 4)) * 24 + (+iso.slice(5, 7) - 1) * 2 + (+iso.slice(8, 10) > 15 ? 1 : 0), pOf: n => { const y = Math.floor(n / 24), r = n % 24; return y + '-' + String(Math.floor(r / 2) + 1).padStart(2, '0') + '-' + (r % 2 ? '16' : '01'); }, phead: s => '<th>' + s + '</th>' },
   seesAll: () => ['admin', 'padmin'].includes(me.access_level), isAdmin: () => me.access_level === 'admin', db: { people }, get me() { return me; }, pages: { quotes: {} },
   data: { programmes, clients: [{ id: 'c1', name: 'Acme', type: 'Commercial', created_by: 'a' }], projects, coords: [] } };
-await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/programmes.js');
+await import('../web/vsrates.js'); await import('../web/pipeline.js'); await import('../web/projects.js'); await import('../web/programmes.js');
 const H = window.Hub, pg = H.pages, wait = () => new Promise(r => setTimeout(r, 20));
 const fire = async (kind, e) => { for (const f of listeners[kind]) await f(e); };
 const click = (act, v) => { const t = { tagName: 'BUTTON', dataset: { act, v } }; return fire('click', { target: { closest: s => s.startsWith('[data-act]') ? t : null } }); };
@@ -52,9 +52,9 @@ for (const who of people) {
     ok(/<span>Hours logged<\/span><b>190 h/.test(html), tag + 'hours 190');
     ok(/<span>Total price<\/span><b>\$70000/.test(html), tag + 'total price 70000');
     if (lvl === 'owner') { // each run costs 4,200 at client rates in this data: 2,000 of costs, 10% indirect, 2,000 pass-through
-      ok(/<b class="">82%<\/b><small>\$57400, forecast at client rates/.test(html), tag + 'margin at client rates, got ' + (html.match(/<span>Margin<\/span>.{0,80}/) || [''])[0]);
+      ok(/<span>Price vs client rates<\/span><b class="">456% above<\/b><small>\$57400, forecast/.test(html), tag + 'price vs client rates, got ' + (html.match(/<span>Price vs.{0,100}/) || [''])[0]);
       ok(/<tr class="total"><td>Total<\/td>.*190 h.*\$70000.*\$12600.*\$57400/.test(html), tag + 'total row');
-      ok(!/\$(31000|39000|15000|25000)\b|>Cost</.test(html), tag + 'our cost leaked');
+      ok(!/\$(31000|39000|15000|25000)\b|>Cost<|Margin/.test(html), tag + 'our cost or a margin shown');
     } else {
     ok(/<span>Margin<\/span><b class="">56%<\/b><small>\$39000/.test(html), tag + 'margin 56% / 39000, got ' + (html.match(/<span>Margin<\/span>.{0,80}/) || [''])[0]);
     ok(/<tr class="total"><td>Total<\/td>.*190 h.*\$70000.*\$31000.*\$39000/.test(html), tag + 'total row');
