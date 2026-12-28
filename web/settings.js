@@ -1,7 +1,7 @@
 // Settings: the percentages behind every calculation. Admin only (the database enforces it).
 const H = window.Hub, { sb, $, esc, toast, fail } = H;
 H.settings = {};
-let measured = null, lastRun = null, avgNow = null;
+let measured = null, lastRun = null, shareNow = null;
 const FIELDS = [
   ['default_indirect_pct', 'Indirect charged to the client', 'Added to the price of a new quote, on staff time at client rates, pro forecasters and marked-up costs. Can be changed on each quote.'],
   ['overhead_staff_pct', 'Overhead on staff cost', 'Counted as a cost in the margin: this share of what staff hours cost us. Covers time not spent on projects, management, tools and other general costs.'],
@@ -12,8 +12,8 @@ async function load() {
   const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
   H.settings = {}; for (const r of data) H.settings[r.key] = typeof r.value === 'string' && isNaN(+r.value) ? r.value : +r.value;
   measured = null;
-  if (H.isAdmin()) Promise.all([sb.rpc('overhead_measured'), sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1), sb.rpc('average_cost_now')]).then(([m, lr, av]) => { // only the Settings page shows these, so nothing else waits for them
-    measured = m.error ? { failed: true } : m.data; avgNow = av && !av.error && +av.data || null; lastRun = lr.error || !lr.data ? null : lr.data[0] || null; if (location.hash === '#settings') H.render(); });
+  if (H.isAdmin()) Promise.all([sb.rpc('overhead_measured'), sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1), sb.rpc('cost_share_now')]).then(([m, lr, av]) => { // only the Settings page shows these, so nothing else waits for them
+    measured = m.error ? { failed: true } : m.data; shareNow = av && !av.error && +av.data || null; lastRun = lr.error || !lr.data ? null : lr.data[0] || null; if (location.hash === '#settings') H.render(); });
 }
 /* ---------- Slack reminders: off until an admin turns them on, with a one-person trial first ---------- */
 function remindersPanel() {
@@ -47,20 +47,20 @@ function measuredPanel() {
       <dt>Overhead on staff cost, the rate in use</dt><dd>${p1(set)}</dd></dl>
       <p class="note" style="margin:12px 0 0">From ${+measured.logs} time log${+measured.logs === 1 ? '' : 's'} by ${+measured.people} ${+measured.people === 1 ? 'person' : 'people'}, half-months starting ${H.dlabel(measured.from)} to ${H.dlabel(measured.to)}. Logged time only, at each person’s cost rate. This measures time alone: the rate in use also has to cover tools, management and other general costs, so expect it to sit above the measured figure.</p></div></div>`;
 }
-/* ---------- one project admin can see a total cost and a margin, worked out at an average rate ---------- */
-function averagePanel() {
-  const r = +H.settings.average_cost_rate || 0, who = H.settings.average_cost_viewer || '', ps = (H.db.people || []).filter(p => p.access_level === 'padmin' || p.id === who);
+/* ---------- one project admin can see a total cost and a margin, worked out from an estimate ---------- */
+function estimatePanel() {
+  const r = +H.settings.estimated_cost_share || 0, who = H.settings.estimated_cost_viewer || '', ps = (H.db.people || []).filter(p => p.access_level === 'padmin' || p.id === who);
   const on = r > 0 && ps.some(p => p.id === who && p.access_level === 'padmin');
-  return `<div class="panel"><div class="hd"><h2>Cost and margin at an average rate</h2><span class="note keep">${on ? 'On' : 'Off'}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
-    <label class="f">Who sees it<select data-avg="average_cost_viewer"><option value="">Nobody</option>${ps.map(p => `<option value="${p.id}" ${p.id === who ? 'selected' : ''}>${esc(p.name)}${p.access_level === 'padmin' ? '' : ' (no longer a project admin)'}</option>`).join('')}</select></label>
-    <label class="f">Average cost per hour<input type="text" inputmode="decimal" data-money autocomplete="off" data-avg="average_cost_rate" value="${H.mval(r || '')}" placeholder="Not set"></label></div>
-    <p class="note" style="margin:0">Project admins do not see what staff time costs us. The one picked here sees a total cost and a margin on every project, with every hour counted at this one rate, so nobody’s own cost can be worked out from it.${avgNow ? ` The real average on current client quotes and projects is <b>${H.mval(avgNow)}</b> an hour.` : ''} Use a round number and change it rarely, for example once a year: small changes that follow a hire or a raise could give that person’s pay away.</p></div></div>`;
+  return `<div class="panel"><div class="hd"><h2>Estimated cost and margin</h2><span class="note keep">${on ? 'On' : 'Off'}</span></div><div class="bd stack" style="gap:12px"><div class="fields">
+    <label class="f">Who sees it<select data-est="estimated_cost_viewer"><option value="">Nobody</option>${ps.map(p => `<option value="${p.id}" ${p.id === who ? 'selected' : ''}>${esc(p.name)}${p.access_level === 'padmin' ? '' : ' (no longer a project admin)'}</option>`).join('')}</select></label>
+    <label class="f">Staff cost as a share of client rates, %<input type="number" min="0" max="100" step="1" data-est="estimated_cost_share" value="${r ? Math.round(r * 1000) / 10 : ''}" placeholder="Not set"></label></div>
+    <p class="note" style="margin:0">Project admins do not see what staff time costs us. The one picked here sees a total cost and a margin on every project, with staff cost estimated as this share of client rates. Senior roles have higher client rates, so they also cost more in the estimate, but nobody’s own cost can be worked out from it.${shareNow ? ` The real share on current client quotes and projects is <b>${Math.round(shareNow * 1000) / 10}%</b>.` : ''} Use a round number and change it rarely, for example once a year: small changes that follow a hire or a raise could give that person’s pay away.</p></div></div>`;
 }
 const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind every calculation. Admin only.</p></div>
   <div class="panel"><div class="hd"><h2>Pricing and margin</h2></div><div class="scroll"><table><thead><tr><th>Setting</th><th class="n">Percent</th><th>What it does</th></tr></thead><tbody>
   ${FIELDS.map(([k, l, d]) => `<tr><td><b>${l}</b></td><td class="n"><input type="number" min="0" step="1" data-set="${k}" value="${Math.round((H.settings[k] ?? 0) * 1000) / 10}" aria-label="${esc(l)}" style="width:90px"></td><td class="wrapc">${d}</td></tr>`).join('')}</tbody></table></div>
   <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Changes save when you leave the field. New rates apply to open quotes the next time they are saved, and to projects won from then on. Projects already signed keep the overhead rates they were won with, and completed projects are never recalculated.</p></div></div>
-  ${averagePanel()}
+  ${estimatePanel()}
   ${remindersPanel()}
   ${measuredPanel()}
   <div class="panel"><div class="hd"><h2>How the margin is worked out</h2></div><div class="bd"><dl class="kv">
@@ -77,9 +77,9 @@ document.addEventListener('change', async e => {
     const { error } = await sb.from('settings').upsert({ key: rk, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
     toast('Saved'); await H.reloadAll(); H.render(); return;
   }
-  const ak = t.dataset.avg;
+  const ak = t.dataset.est;
   if (ak) {
-    const v = ak === 'average_cost_rate' ? Math.max(0, H.num(t.value)) : t.value, { error } = await sb.from('settings').upsert({ key: ak, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
+    const v = ak === 'estimated_cost_share' ? Math.max(0, Math.min(100, +t.value || 0)) / 100 : t.value, { error } = await sb.from('settings').upsert({ key: ak, value: v, updated_at: new Date().toISOString() }); if (error) return fail('Could not save the setting', error);
     toast('Saved'); await H.reloadAll(); H.render(); return;
   }
   const k = t.dataset.set; if (!k) return;

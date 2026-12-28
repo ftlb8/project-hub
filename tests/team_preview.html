@@ -83,11 +83,11 @@ T.time_categories = [['k1', 'Administration', 'general'], ['k2', 'Hiring and onb
 // ?as=o signs in as another sample person, ?level=time gives that person another access level
 // (kept for the tab in sessionStorage, because the app drops the query string when it tidies the address)
 const QS = new URLSearchParams(location.search); if (QS.has('as')) { sessionStorage.setItem('pv-as', QS.get('as')); sessionStorage.setItem('pv-level', QS.get('level') || ''); }
-if (QS.has('as')) sessionStorage.setItem('pv-avg', QS.get('avg') || ''); // ?as=d&avg=1: the project admin who sees cost and margin at an average rate
-const AVG = !!sessionStorage.getItem('pv-avg');
+if (QS.has('as')) sessionStorage.setItem('pv-est', QS.get('est') || ''); // ?as=d&est=1: the project admin who sees an estimated cost and margin
+const AVG = !!sessionStorage.getItem('pv-est');
 const AS = sessionStorage.getItem('pv-as') || 'a', LV = sessionStorage.getItem('pv-level'); if (LV) T.people.find(p => p.id === AS).access_level = LV;
 // An owner's figures are cut as the database cuts them (owner_cut.js).
-const isOwner = () => T.people.find(p => p.id === AS).access_level.match(/owner|padmin/), cutT = t => AVG ? averageTotals(t, 75) : isOwner() ? ownerTotals(t) : t, cutS = s => AVG ? averageSummary(s, 75) : isOwner() ? ownerSummary(s) : s;
+const isOwner = () => T.people.find(p => p.id === AS).access_level.match(/owner|padmin/), cutT = t => AVG ? estimateTotals(t, .45) : isOwner() ? ownerTotals(t) : t, cutS = s => AVG ? estimateSummary(s, .45) : isOwner() ? ownerSummary(s) : s;
 // The summary of a project under way: hours planned, logged and still planned, pro forecaster and other costs as [budget, recorded], and the signed price.
 const running = (code, h, a, r, pro, mk, price) => { const p = T.projects.find(x => x.code === code), int = p.type === 'internal', c = (n, k) => { const sc = n * 80, sp = int ? sc : n * 170, x = k ? [Math.max(...pro), Math.max(...mk)] : [pro[1], mk[1]], ind = int ? 0 : (sp + x[0] + x[1]) * .1, oh = int ? 0 : sc * .3 + (x[0] + x[1]) * .1;
     return { staff_cost: sc, staff_price: sp, indirect: ind, overhead: oh, own: sc + x[0] + x[1] + oh, cost: sp + x[0] + x[1] + ind }; };
@@ -98,8 +98,8 @@ const running = (code, h, a, r, pro, mk, price) => { const p = T.projects.find(x
     price, contracted: !int, suggested: b.cost, budget: b.cost, staff_price: b.staff_price, staff_cost: b.staff_cost, indirect: b.indirect, indirect_pct: int ? 0 : .1, own: b.own, overhead: b.overhead, oh_staff_pct: int ? 0 : .3, oh_other_pct: int ? 0 : .1, over,
     base: { ...m(b), price, pro: pro[0], markup: mk[0], pass: 0 }, actual: act, forecast: m(f) }; };
 const RPC = {
-  people_list: () => T.people.filter(p => T.people.find(x => x.id === AS).access_level !== 'time' || p.id === AS).map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level), can_coordinate: !['none', 'time'].includes(p.access_level), ...(AVG && p.id === AS ? { average_cost: true } : {}) })),
-  average_cost_now: () => 78.5,
+  people_list: () => T.people.filter(p => T.people.find(x => x.id === AS).access_level !== 'time' || p.id === AS).map(p => ({ ...p, has_access: p.access_level !== 'none', can_own: ['admin', 'padmin', 'owner'].includes(p.access_level), can_coordinate: !['none', 'time'].includes(p.access_level), ...(AVG && p.id === AS ? { estimated_cost: true } : {}) })),
+  cost_share_now: () => .4706,
   time_projects: () => T.projects.filter(p => p.stage === 'active').map(p => ({ id: p.id, name: p.name, type: p.type, stage: p.stage, client: (T.clients.find(c => c.id === p.client_id) || {}).name || null })),
   preview_budget: ({ payload }) => cutT(tot(payload)),
   scenario_totals: () => [{ id: null, totals: cutT(tot(mainPl())) }, ...T.quote_scenarios.map(x => ({ id: x.id, totals: cutT(tot({ ...x.scope, ...T.quote_scenario_money.find(m => m.scenario_id === x.id).money })) }))],

@@ -10,9 +10,10 @@
     return { ...drop(s, OURS), over, health: s.health && (over > .08 ? 'risk' : over > .03 ? 'watch' : 'ok'), versions: s.versions.map(v => v.price == null ? v : { ...v, margin: v.price - v.budget }),
       base: { ...drop(s.base, OURS), staff_price: s.staff_price, cost: s.budget, margin: s.price - s.budget }, actual: drop(s.actual, OURS), forecast: { staff_price: sp, indirect: ind, cost, margin: s.price - cost } };
   };
-  // The project admin picked in Settings: the full totals again, with every staff hour at one average rate (private.at_average_cost).
-  const at = (o, hours, rate, int, a, b, price) => { const sc = hours * rate, oth = (o.pro.forecast ?? o.pro) + (o.markup.forecast ?? o.markup), oh = int ? 0 : sc * a + oth * b, own = sc + oth + oh + (o.pass.forecast ?? o.pass); return { staff_cost: sc, overhead: oh, own, margin: price - own }; };
-  g.averageTotals = (t, rate) => ({ ...t, ...at(t, t.hours, rate, t.internal, .3, .1, t.price), average_cost: true });
-  g.averageSummary = (s, rate) => { if (s.price == null) return s; const f = (h, k) => at({ pro: s.pro[k], markup: s.markup[k], pass: s.pass[k] }, h, rate, s.internal, .3, .1, s.price), b = f(s.hours, 'budget'), act = f(+s.actual_hours, 'actual'), fc = s.started ? f(+s.actual_hours + +s.remaining_hours, 'forecast') : b;
-    return { ...s, staff_cost: b.staff_cost, own: b.own, overhead: b.overhead, base: { ...s.base, ...b }, actual: { ...s.actual, ...act }, forecast: { ...s.forecast, ...fc }, average_cost: true }; };
+  const RATE = 170;
+  // The project admin picked in Settings: the full totals again, with staff cost as a share of client rates (170 an hour here) (private.at_cost_share).
+  const at = (o, hours, rate, int, a, b, price) => { const sc = hours * RATE * rate, oth = (o.pro.forecast ?? o.pro) + (o.markup.forecast ?? o.markup), oh = int ? 0 : sc * a + oth * b, own = sc + oth + oh + (o.pass.forecast ?? o.pass); return { staff_cost: sc, overhead: oh, own, margin: price - own }; };
+  g.estimateTotals = (t, rate) => ({ ...t, ...at(t, t.hours, rate, t.internal, .3, .1, t.price), estimated_cost: true });
+  g.estimateSummary = (s, rate) => { if (s.price == null) return s; const f = (h, k) => at({ pro: s.pro[k], markup: s.markup[k], pass: s.pass[k] }, h, rate, s.internal, .3, .1, s.price), b = f(s.hours, 'budget'), act = f(+s.actual_hours, 'actual'), fc = s.started ? f(+s.actual_hours + +s.remaining_hours, 'forecast') : b;
+    return { ...s, staff_cost: b.staff_cost, own: b.own, overhead: b.overhead, base: { ...s.base, ...b }, actual: { ...s.actual, ...act }, forecast: { ...s.forecast, ...fc }, estimated_cost: true }; };
 })(globalThis);
