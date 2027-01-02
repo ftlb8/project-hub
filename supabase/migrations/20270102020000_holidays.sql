@@ -15,7 +15,7 @@ create policy holidays_read on public.holidays for select to authenticated using
 create policy holidays_admin on public.holidays for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 create trigger audit after insert or update or delete on public.holidays for each row execute function private.audit();
 
-insert into public.holidays (day, name) values ('2026-12-25', 'Christmas Day'), ('2027-01-01', 'New Year''s Day');
+insert into public.holidays (day, name) values ('2026-12-24', 'Christmas Eve'), ('2026-12-25', 'Christmas Day'), ('2026-12-31', 'New Year''s Eve'), ('2027-01-01', 'New Year''s Day');
 
 -- Working hours in a half-month for a person: weekdays that are not holidays x their daily hours.
 create or replace function private.period_hours(pid uuid, p date) returns numeric language sql stable security definer set search_path = '' as $$
