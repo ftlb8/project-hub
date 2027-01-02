@@ -15,11 +15,15 @@ const chain = data => { const o = { select: () => o, order: () => o, eq: () => o
 window.Hub = { sb: { from: t => chain(t === 'time_categories' ? cats : t === 'time_logs' ? logs : t === 'time_entries' ? entries : []), rpc: () => Promise.resolve({ error: null }) },
   $: s => document.querySelector(s), esc: s => String(s ?? ''), dlabel: s => s ? MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + ', ' + s.slice(0, 4) : '–', MON, today: () => '2026-12-20', toast() {}, fail(w, e) { console.log('FAIL', w, e && e.message); },
   render() {}, reloadAll: async () => {}, period, settings: { time_tracking_start: '2026-11-01', time_due_days: 7 }, data: { projects, clients: [{ id: 'k1', name: 'Acme' }] }, pages: {}, get me() { return me; } };
-await import('../web/time.js');
+await import('../web/holidays.js'); await import('../web/time.js');
 const pg = window.Hub.pages.time, bad = s => /undefined|NaN|\[object|null/.test(s) ? 'BAD ' + s.match(/.{70}(undefined|NaN|\[object|null).{40}/)[0] : 'ok';
 let fails = 0; const check = (name, ok) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', name); };
 check('expected Nov 16-30, 2026 at 40 h = 88', pg.expectedFor('2026-11-16', 40) === 88);
 check('expected Feb 16-28, 2026 at 40 h = 80', pg.expectedFor('2026-02-16', 40) === 80);
+check('expected Dec 16-31, 2026 with no holidays = 96', pg.expectedFor('2026-12-16', 40) === 96);
+window.Hub.holidays = [{ id: 'h1', day: '2026-12-25', name: 'Christmas Day' }, { id: 'h2', day: '2027-01-01', name: 'New Year’s Day' }];
+check('with Christmas off, Dec 16-31 = 88, and New Year’s Day counts in Jan 1-15 only (80)', pg.expectedFor('2026-12-16', 40) === 88 && pg.expectedFor('2027-01-01', 40) === 80);
+check('the half-month before is untouched (88), and a part-time week is scaled (20 h: 44)', pg.expectedFor('2026-12-01', 40) === 88 && pg.expectedFor('2026-12-16', 20) === 44);
 
 await pg.load(); let html = pg.view(); pg.after();
 check('no logs: clean html (' + bad(html) + ')', bad(html) === 'ok');
@@ -45,6 +49,7 @@ const upToDate = /Periods to log<\/span><b>0</.test(html);
 check('up to date: no form, no project list, no Save button', !upToDate || (/<b>You are up to date\.<\/b>/.test(html) && !/data-t-in=|data-act="t-save"|id="t-period"/.test(html)));
 check('up to date: points to Edit under Past periods, which is still shown', !upToDate || (/use Edit under Past periods/.test(html) && /Past periods/.test(html) && /data-act="t-edit"/.test(html)));
 check('up to date state was reached in this test', upToDate);
+check('no holiday named in a half-month that has none', !/already taken out/.test(html));
 // Past periods: the last 4 show, the rest behind a "Show all" button
 logs = ['2026-09-01', '2026-09-16', '2026-10-01', '2026-10-16', '2026-11-01', '2026-11-16'].map((d, i) => ({ person_id: 'm', period_start: d, unit: 'hours', expected_hours: 88, updated_at: '2026-12-0' + (i + 1) + 'T10:00:00Z' }));
 await pg.load(); html = pg.view();

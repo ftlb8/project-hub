@@ -108,7 +108,7 @@ const compOf = id => db.comp.filter(c => c.person_id === id).sort((a, b) => a.ef
 const compAt = (id, d) => { const list = compOf(id); let c = list[0]; for (const x of list) if (x.effective_from <= d) c = x; return c; };
 const tot = c => c ? (+c.salary) + (+c.benefits) + (+c.other) : 0;
 const costRate = (pe, d) => pe.weekly_hours > 0 ? tot(compAt(pe.id, d)) / (pe.weekly_hours * 52) : 0;
-const avail = pe => pe.weekly_hours * pe.project_share * WK;
+const avail = (pe, start) => pe.weekly_hours * pe.project_share * (WK - (start ? Hub.holidaysIn(start).length / 5 : 0)); // hours for projects in a usual half-month, or in the one that starts on that date, without its holidays
 const activeOn = (pe, d) => (!pe.end_date || pe.end_date >= d) && (!pe.start_date || pe.start_date <= d);
 
 /* ---------- data ---------- */
@@ -458,9 +458,9 @@ const mval = v => v === '' || v == null || isNaN(+v) ? '' : '$' + (+v).toLocaleS
 // a money field shows plain digits while it is being typed in, and currency once you leave it
 document.addEventListener('focusin', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && !t.disabled && t.value.trim() !== '') { const n = num(t.value); t.value = n ? String(n) : ''; t.select(); } });
 document.addEventListener('focusout', e => { const t = e.target; if (t && t.dataset && t.dataset.money !== undefined && t.value.trim() !== '') t.value = mval(Math.max(0, num(t.value))); });
-const Hub = window.Hub = { num, mval, fold, foldSync, testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, avail, activeOn, isAdmin, seesAll, timeOnly, render,
+const Hub = window.Hub = { num, mval, fold, foldSync, testMine, sb, $, esc, money, pct, MON, dlabel, usd, parseUS, today, toast, fail, WK, LEVELS, db, R, TM, P, ask, avail, activeOn, isAdmin, seesAll, timeOnly, render,
   get me() { return me; }, pages: {}, guard: null, data: null,
   reloadAll: async () => { // settings first (other pages read them while loading), then every other page at the same time instead of one after another
     const P = Hub.pages; if (P.settings && P.settings.load) await P.settings.load();
     await Promise.all(Object.entries(P).filter(([k, p]) => k !== 'settings' && p.load && (!timeOnly() || k === 'time')).map(([, p]) => p.load())); }, go: h => { if (location.hash === '#' + h) render(); else location.hash = h; } };
-import('./vsrates.js').then(() => import('./rows.js')).then(() => import('./settings.js')).then(() => import('./quotes.js')).then(() => import('./pipeline.js')).then(() => import('./projects.js')).then(() => import('./deliveries.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });
+import('./vsrates.js').then(() => import('./rows.js')).then(() => import('./holidays.js')).then(() => import('./settings.js')).then(() => import('./quotes.js')).then(() => import('./pipeline.js')).then(() => import('./projects.js')).then(() => import('./deliveries.js')).then(() => import('./clients.js')).then(() => import('./programmes.js')).then(() => import('./planning.js')).then(() => import('./time.js')).then(() => import('./teamtime.js')).then(() => import('./reports.js')).then(() => import('./home.js')).then(start).catch(e => { console.error(e); $('#app').innerHTML = '<p class="err">The app could not start. Reload the page.</p>'; });

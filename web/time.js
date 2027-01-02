@@ -15,8 +15,8 @@ const plabel = s => H.MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + '–' + (+
 const utc = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 const isoOf = ms => { const d = new Date(ms); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
 const addDays = (iso, n) => isoOf(utc(iso) + n * 86400000);
-function weekdays(start) { let n = 0; for (let t = utc(start), e = utc(pe().endP(start)); t <= e; t += 86400000) { const w = new Date(t).getUTCDay(); if (w && w < 6) n++; } return n; }
-const expectedFor = (start, weekly) => weekdays(start) * (+weekly || 0) / 5;
+const expectedFor = (start, weekly) => H.workdays(start) * (+weekly || 0) / 5;
+const offNote = p => { const l = H.holidaysIn(p); return l.length ? `<br>${l.map(h => `${esc(h.name)} (${H.MON[+h.day.slice(5, 7) - 1]} ${+h.day.slice(8)})`).join(', ')} ${l.length === 1 ? 'is' : 'are'} already taken out` : ''; }; // so nobody logs a holiday as time off as well
 const expected = start => expectedFor(start, H.me.weekly_hours);
 const dueDays = () => typeof H.settings.time_due_days === 'number' ? H.settings.time_due_days : 7;
 const dueBy = start => addDays(pe().endP(start), dueDays());
@@ -137,7 +137,7 @@ function viewLog() {
     <div class="bd stack" style="gap:14px">
       <div class="t-ctl"><label class="f">Period<select id="t-period" data-t-per>${opts}</select></label>
         <div class="f"><span id="t-unit-l">Log in</span><div class="seg" role="group" aria-labelledby="t-unit-l"><button data-act="t-unit" data-v="percent" aria-pressed="${S.unit === 'percent'}">Percentages</button><button data-act="t-unit" data-v="hours" aria-pressed="${S.unit === 'hours'}">Hours</button></div></div>
-        <div class="t-exp"><b>${fmt(c.exp)} h</b>expected this period · ${weekdays(p)} working days at ${fmt(H.me.weekly_hours)} h a week</div></div>
+        <div class="t-exp"><b>${fmt(c.exp)} h</b>expected this period · ${H.workdays(p)} working days at ${fmt(H.me.weekly_hours)} h a week${offNote(p)}</div></div>
       ${ask}
       <div class="scroll"><table class="${S.unit === 'percent' ? 'tc3' : 'tc2'}"><thead><tr><th>Project or category</th><th class="n">${S.unit === 'percent' ? 'Percent' : 'Hours'}</th><th class="n">${S.unit === 'percent' ? 'In hours' : ''}</th><th class="n t-last">Last period</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4" class="mut">There is nothing to log time against yet.</td></tr>'}<tr class="total"><td colspan="4" id="t-total">${totalHtml(c)}</td></tr></tbody></table></div>

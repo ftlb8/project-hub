@@ -298,7 +298,7 @@ function refresh() {
     byId('b-r-' + i).hidden = !l.dist || !!out || !!l.ask;
     per.forEach(s => { const inp = byId('b-i-' + i + '-' + s), v = planned(l, per, s); if (!inp) return; if (inp !== ae) inp.value = v ? r1(v) : '';
       const cell = byId('b-c-' + i + '-' + s), lab = byId('b-l-' + i + '-' + s), pe = l.person_id && H.P(l.person_id);
-      if (pe) { const av = H.avail(pe), others = sum(q.cap.filter(c => c.person_id === pe.id && c.period_start === s && c.stage === 'active' && c.project_id !== d.project_id), c => +c.hours),
+      if (pe) { const av = H.avail(pe, s), others = sum(q.cap.filter(c => c.person_id === pe.id && c.period_start === s && c.stage === 'active' && c.project_id !== d.project_id), c => +c.hours),
           own = sum(d.staffing.filter(x => x.person_id === pe.id), x => planned(x, per, s)), t = av ? (others + own) / av : 0;
         lab.textContent = pct(t); cell.className = 'hc ' + capCls(t); } else { lab.textContent = l.role_id ? 'role' : ''; cell.className = 'hc'; } });
   });

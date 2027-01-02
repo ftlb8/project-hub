@@ -15,8 +15,7 @@ const plabel = s => H.MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8)) + '–' + (+
 const utc = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 const isoOf = ms => { const d = new Date(ms); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
 const addDays = (iso, n) => isoOf(utc(iso) + n * 86400000);
-function weekdays(start) { let n = 0; for (let t = utc(start), e = utc(pe().endP(start)); t <= e; t += 86400000) { const w = new Date(t).getUTCDay(); if (w && w < 6) n++; } return n; }
-const expectedFor = (start, weekly) => weekdays(start) * (+weekly || 0) / 5;
+const expectedFor = (start, weekly) => H.workdays(start) * (+weekly || 0) / 5;
 const dueDays = () => typeof H.settings.time_due_days === 'number' ? H.settings.time_due_days : 7;
 const dueBy = start => addDays(pe().endP(start), dueDays());
 const isClosed = start => pe().endP(start) < H.today();
