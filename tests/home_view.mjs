@@ -30,7 +30,7 @@ window.Hub = { sb: { from: t => chain(t === 'time_categories' ? cats : t === 'ti
     programmes: [{ id: 'g1', name: 'Northwind Series', client_id: 'k2' }, { id: 'g2', name: 'Halden Runs', client_id: 'k9' }] } /* k9, the client of Halden Runs and of Secret Job, is not readable to this viewer */, pages: {}, db: { people, roles }, TM: id => null, testMine: id => false, num: v => parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')) || 0, mval: v => v === '' || v == null ? '' : '$' + (+v).toLocaleString('en-US'), R: id => roles.find(r => r.id === id),
   isAdmin: () => me.access_level === 'admin', seesAll: () => ['admin', 'padmin'].includes(me.access_level), get me() { return me; },
   proj: { ov: () => ovr, pillCls: p => ({ quote: 'bid', active: 'active', completed: 'completed', lost: 'lost' }[p.stage]), stageName: p => ({ quote: p.type === 'internal' ? 'Proposed' : 'Quote', active: 'Active', completed: 'Completed', lost: 'Lost' }[p.stage]), setFilter: k => { filterSet = k; } } };
-await import('../web/rows.js'); await import('../web/time.js'); await import('../web/teamtime.js'); await import('../web/home.js');
+await import('../web/rows.js'); await import('../web/holidays.js'); await import('../web/time.js'); await import('../web/teamtime.js'); await import('../web/home.js');
 const pg = window.Hub.pages;
 let fails = 0; const check = (name, ok) => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', name); };
 const count = (s, re) => (s.match(re) || []).length;

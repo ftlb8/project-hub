@@ -9,7 +9,8 @@ const FIELDS = [
   ['health_watch_pct', 'Health: Watch', 'A project shows Watch when its forecast cost is this far above the original budget.'],
   ['health_risk_pct', 'Health: At risk', 'A project shows At risk when its forecast cost is this far above the original budget.']];
 async function load() {
-  const { data, error } = await sb.from('settings').select('*'); if (error) { fail('Could not load settings', error); return; }
+  const [{ data, error }, hol] = await Promise.all([sb.from('settings').select('*'), sb.from('holidays').select('id,day,name').order('day')]); if (error) { fail('Could not load settings', error); return; }
+  if (hol.error) fail('Could not load the company holidays', hol.error); else H.holidays = hol.data;
   H.settings = {}; for (const r of data) H.settings[r.key] = Array.isArray(r.value) || (typeof r.value === 'string' && isNaN(+r.value)) ? r.value : +r.value;
   measured = null;
   if (H.isAdmin()) Promise.all([sb.rpc('overhead_measured'), sb.from('time_reminder_runs').select('*').order('ran_at', { ascending: false }).limit(1), sb.rpc('cost_share_now')]).then(([m, lr, av]) => { // only the Settings page shows these, so nothing else waits for them
@@ -28,6 +29,39 @@ function remindersPanel() {
     <div class="row"><button data-act="rem-test">Send a test</button><span class="note">Sends you a sample late reminder, and posts a sample "logging is open" message in the channel above, both marked as a test</span></div>
     <p class="note" style="margin:0">${lastRun ? 'Last run or test: ' + new Date(lastRun.ran_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ', ' + (+lastRun.sent) + ' sent' + (probs.length ? '. Problems: ' + probs.map(x => esc((x.name ? x.name + ': ' : '') + (x.problem || ''))).join('; ') : '') : 'Nothing has been sent yet.'}</p></div></div>`;
 }
+/* ---------- company holidays: days off for everyone ---------- */
+let hol = null; // what is typed in the "add" row, or null when it is closed
+const weekday = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+function holidaysPanel() {
+  const T = H.today(), next = H.holidays.find(h => h.day >= T);
+  const form = hol ? `<tr><td><input id="hol-day" value="${esc(hol.day)}" placeholder="MM/DD/YYYY" aria-label="Date" style="width:130px"></td><td></td><td><input id="hol-name" value="${esc(hol.name)}" placeholder="Holiday name" aria-label="Holiday name" style="width:100%;min-width:200px"></td>
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap;justify-content:flex-end"><button class="sm primary" data-act="hol-save">Save</button><button class="sm" data-act="hol-cancel">Cancel</button></div></td></tr>` : '';
+  return `<div class="panel" id="hol-panel"><div class="hd"><h2>Company holidays</h2><span class="note keep" style="margin-left:auto">${next ? 'Next: ' + esc(next.name) + ', ' + H.usd(next.day) : 'None coming up'}</span><button data-act="hol-add" aria-expanded="${!!hol}">Add holiday</button></div><div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th></th></tr></thead><tbody>${form}${H.holidays.map(h => `<tr><td>${H.usd(h.day)}</td><td>${weekday(h.day)}</td><td><b>${esc(h.name)}</b></td><td class="n"><button class="sm" data-act="hol-remove" data-v="${h.id}" aria-label="Remove ${esc(h.name)}, ${H.usd(h.day)}">Remove</button></td></tr>`).join('') || (hol ? '' : '<tr><td colspan="4" class="mut">No holidays yet.</td></tr>')}</tbody></table></div>
+    <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Days off for everyone. Each one takes a working day out of its half-month, in the hours expected on My time and Team time and in Capacity, so people do not log it as time off. Add each year’s dates: when a holiday falls on a weekend, add the weekday people take instead. Time already logged keeps its hours until it is saved again.</p></div></div>`;
+}
+function holSave() {
+  hol = { day: $('#hol-day').value.trim(), name: $('#hol-name').value.trim() }; const day = H.parseUS(hol.day);
+  if (!day) { toast('Enter the date as MM/DD/YYYY'); $('#hol-day').focus(); return; }
+  if (/^S/.test(weekday(day))) { toast('That is a ' + weekday(day) + ', which is off already. Add the weekday people take instead'); $('#hol-day').focus(); return; }
+  if (H.holidays.some(h => h.day === day)) { toast('That day is already on the list'); $('#hol-day').focus(); return; }
+  if (!hol.name) { toast('A holiday needs a name'); $('#hol-name').focus(); return; }
+  H.ask('Add this holiday for everyone?', [`<span>${H.usd(day)}, ${weekday(day)}</span><b>${esc(hol.name)}</b>`], 'Everyone is expected to log one working day less in that half-month. Time already logged for it keeps its hours until it is saved again.', 'Yes, add', async () => {
+    const { error } = await sb.from('holidays').insert({ day, name: hol.name }); if (error) return fail('Could not add the holiday', error);
+    hol = null; toast('Holiday added'); await H.reloadAll(); H.render(); });
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t || !/^hol-/.test(t.dataset.act)) return; const a = t.dataset.act;
+  if (a === 'hol-add') { hol = hol ? null : { day: '', name: '' }; H.render(); const f = $('#hol-day'); if (f && f.focus) f.focus(); }
+  else if (a === 'hol-cancel') { hol = null; H.render(); }
+  else if (a === 'hol-save') holSave();
+  else if (a === 'hol-remove') {
+    const h = H.holidays.find(x => x.id === t.dataset.v); if (!h) return;
+    H.ask('Remove this holiday?', [`<span>${H.usd(h.day)}, ${weekday(h.day)}</span><b>${esc(h.name)}</b>`], 'It becomes a working day again for everyone. Time already logged for that half-month keeps its hours until it is saved again.', 'Yes, remove', async () => {
+      const { error } = await sb.from('holidays').delete().eq('id', h.id); if (error) return fail('Could not remove the holiday', error);
+      toast('Holiday removed'); await H.reloadAll(); H.render(); });
+  }
+});
 /* ---------- measured overhead: what the time logs say, next to the rate in use ---------- */
 const KINDS = [['client', 'Client projects'], ['internal', 'Internal and misc. projects'], ['general', 'General work'], ['time_off', 'Time off']];
 const h1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US') + ' h';
@@ -61,6 +95,7 @@ const view = () => `<div><h1>Settings</h1><p class="sub">The percentages behind 
   <div class="panel"><div class="hd"><h2>Pricing and margin</h2></div><div class="scroll"><table><thead><tr><th>Setting</th><th class="n">Percent</th><th>What it does</th></tr></thead><tbody>
   ${FIELDS.map(([k, l, d]) => `<tr><td><b>${l}</b></td><td class="n"><input type="number" min="0" step="1" data-set="${k}" value="${Math.round((H.settings[k] ?? 0) * 1000) / 10}" aria-label="${esc(l)}" style="width:90px"></td><td class="wrapc">${d}</td></tr>`).join('')}</tbody></table></div>
   <div class="bd" style="border-top:1px solid var(--line)"><p class="note" style="margin:0">Changes save when you leave the field. New rates apply to open quotes the next time they are saved, and to projects won from then on. Projects already signed keep the overhead rates they were won with, and completed projects are never recalculated.</p></div></div>
+  ${holidaysPanel()}
   ${estimatePanel()}
   ${remindersPanel()}
   ${measuredPanel()}

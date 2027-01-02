@@ -57,7 +57,7 @@ function viewCapacity() {
   const rows = people.map(pe => { const role = H.TM(pe.team_id), av = H.avail(pe); // the team, not the role: roles are for admins only
     return `<tr class="click" data-act="pl-open" data-v="${pe.id}" tabindex="0" aria-expanded="${!!open[pe.id]}"><td class="name"><b>${open[pe.id] ? '▾' : '▸'} ${esc(pe.name)}</b><small>${role ? esc(role.name) + ' · ' : ''}${+pe.weekly_hours} h/week, ${pct(pe.project_share)} for projects = ${Math.round(av)} h per half-month</small></td>${per.map(d => {
       if (!H.activeOn(pe, d) && !H.activeOn(pe, P().endP(d))) return '<td class="cap l0"><b>–</b></td>';
-      const s = hoursOf(pe.id, d, 'active'), b = inc.length ? hoursOf(pe.id, d, 'quote') : 0, t = av ? (s + b) / av : 0, closed = P().endP(d) < T, worked = act[pe.id + '|' + d];
+      const s = hoursOf(pe.id, d, 'active'), b = inc.length ? hoursOf(pe.id, d, 'quote') : 0, av = H.avail(pe, d), t = av ? (s + b) / av : 0, closed = P().endP(d) < T, worked = act[pe.id + '|' + d];
       return `<td class="cap ${capCls(t)} ${b > 0 ? 'hasbid' : ''}" data-h="${s + b}"><b>${av ? pct(t) : '–'}</b><small>${Math.round(s + b)} h${closed && worked != null ? ' · worked ' + Math.round(worked) : ''}</small></td>`; }).join('')}</tr>${open[pe.id] ? sub(pe) : ''}`; }).join('');
   const need = {}; cap.filter(c => !c.person_id && c.role_id).forEach(c => { need[c.role_id] = need[c.role_id] || {}; need[c.role_id][c.period_start] = (need[c.role_id][c.period_start] || 0) + +c.hours; });
   const un = Object.keys(need).filter(r => per.some(d => need[r][d])).map(r => `<tr><td class="name"><b>${esc((H.R(r) || {}).name || 'Role')}</b><small>No person decided yet</small></td>${per.map(d => `<td class="cap l0"><b>${need[r][d] ? Math.round(need[r][d]) + ' h' : '–'}</b></td>`).join('')}</tr>`).join('');
@@ -68,7 +68,7 @@ function viewCapacity() {
   <div class="panel"><div class="hd"><div class="legend"><span><i style="background:var(--sunk)"></i>Under 30%</span><span><i style="background:var(--good-soft)"></i>30–80%</span><span><i style="background:var(--warn-soft)"></i>80–100%</span><span><i style="background:var(--bad-soft)"></i>Over 100%</span><span><i style="box-shadow:inset 0 0 0 2px var(--accent)"></i>Includes a quote</span></div></div>
     <div class="scroll"><table class="stick fold" data-fold="capacity"><thead><tr><th>Person</th>${per.map(P().phead).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${per.length + 1}" class="mut">No one on the Team page yet.</td></tr>`}${un ? `<tr class="grp"><td colspan="${per.length + 1}">Work not yet assigned to a person</td></tr>${un}` : ''}</tbody></table></div></div>
   ${openQuotes(inc)}
-  <p class="note">Select a person to see their hours project by project. The percentage is planned hours divided by the hours the person has for projects (weekly hours × their project share). Planned hours come from each project’s hours by half-month, including internal and misc. projects. Past half-months also show the hours worked, where they have been entered.</p>`;
+  <p class="note">Select a person to see their hours project by project. The percentage is planned hours divided by the hours the person has for projects (weekly hours × their project share, less company holidays). Planned hours come from each project’s hours by half-month, including internal and misc. projects. Past half-months also show the hours worked, where they have been entered.</p>`;
 }
 
 H.pages.schedule = { load, view: viewSchedule };
